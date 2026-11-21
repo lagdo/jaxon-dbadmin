@@ -40,17 +40,18 @@ class TableExport extends AbstractDriverProxy
 
     private function getRowDataOptions(string $database, string $table): array
     {
-        $options = [
+        return [
             'output' => 'save',
             'format' => 'sql',
             'db_style' => ($database !== '' ? '' : 'CREATE'),
             'table_style' => 'DROP+CREATE',
             'data_style' => 'INSERT',
             'types' => true,
+            'routines' => $table === '',
+            'events' => $table === '',
+            'auto_increment' => true,
+            'triggers' => true,
         ];
-        $options['routines'] = $options['events'] = ($table === '');
-        $options['triggers'] = true; // $options['table_style']; // Is a boolean
-        return $options;
     }
 
     /**
@@ -82,7 +83,7 @@ class TableExport extends AbstractDriverProxy
             'auto_increment' => [
                 'label' => $this->utils()->lang('Auto Increment'),
                 'value' => 1,
-                'checked' => $row['autoIncrement'] ?? true,
+                'checked' => $row['auto_increment'] ?? true,
             ],
             'data_style' => [
                 'label' => $this->utils()->lang('Data'),
@@ -108,7 +109,7 @@ class TableExport extends AbstractDriverProxy
         ];
         if ($this->engine()->support('type')) {
             $options['types'] = [
-                'label' => $this->utils()->lang('Types'),
+                'label' => $this->utils()->lang('User types'),
                 'value' => 1,
                 'checked' => $row['types'],
             ];

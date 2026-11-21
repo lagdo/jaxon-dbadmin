@@ -68,7 +68,7 @@ class StatusService
      */
     private function inputs(array $inputs): array
     {
-        $booleans = ['types', 'routines', 'events', 'autoIncrement', 'triggers'];
+        $booleans = ['types', 'routines', 'events', 'auto_increment', 'triggers'];
         // Convert checkbox values to boolean
         foreach ($booleans as $boolean) {
             $inputs[$boolean] = isset($inputs[$boolean]);

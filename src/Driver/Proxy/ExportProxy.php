@@ -11,6 +11,7 @@ use Lagdo\DbAdmin\Driver\Sql\Dto\ColumnType;
 use Lagdo\DbAdmin\Driver\Sql\Dto\RoutineDto;
 use Lagdo\DbAdmin\Driver\Sql\Dto\RoutineInfoDto;
 use Lagdo\DbAdmin\Driver\Sql\Dto\TableDto;
+use Lagdo\DbAdmin\Driver\Sql\Dto\UserTypeDto;
 use Exception;
 use Generator;
 
@@ -35,7 +36,7 @@ class ExportProxy extends AbstractDriverProxy
     /**
      * @var string
      */
-    private $version = '0.37.2';
+    private $version = '0.38.3';
 
     /**
      * The dump options
@@ -264,7 +265,7 @@ class ExportProxy extends AbstractDriverProxy
     private function getCreateQuery(string $table, string $style, int $tableType): string
     {
         if ($tableType !== 2) {
-            $autoIncrement = $this->options['autoIncrement'];
+            $autoIncrement = (bool)$this->options['auto_increment'];
             return $this->statement()->getExportTableQueries($table, $autoIncrement, $style);
         }
 
@@ -294,6 +295,10 @@ class ExportProxy extends AbstractDriverProxy
         }
 
         $this->statement()->setUtf8mb4($query);
+        $charset = $this->statement()->getCharsetQuery();
+        if ($charset !== '') {
+            yield $this->nl("$charset;", 2);
+        }
         if ($style === 'DROP+CREATE' || $tableType === 1) {
             $tableClause = $tableType === 2 ? 'VIEW' : 'TABLE';
             $tableName = $this->statement()->escapeTableName($table);
@@ -352,7 +357,7 @@ class ExportProxy extends AbstractDriverProxy
     {
         $dumpTable = $options['table'];
         $style = $dumpTable ? $this->options['table_style'] : '';
-        $tableType = $this->engine()->isView($status) ? 2 : 1;
+        $tableType = $this->engine()->isView($status) ? 2 : 0;
         yield from $this->dumpCreateTableOrView($status->name, $style, $tableType);
 
         $dumpData = $options['data'];
@@ -504,17 +509,14 @@ class ExportProxy extends AbstractDriverProxy
     /**
      * Dump types in the connected database
      *
+     * @param array<UserTypeDto> $types
+     *
      * @return Generator
      */
-    private function dumpTypes(): Generator
+    private function dumpTypes(array $types): Generator
     {
-        if (!$this->options['types']) {
-            return;
-        }
-
-        // From dump.inc.php
         $style = $this->options['db_style'];
-        foreach ($this->engine()->userTypes(true) as $type) {
+        foreach ($types as $type) {
             yield "\n"; // Empty line
             if (count($type->enums) === 0) {
                 //! https://github.com/postgres/postgres/blob/REL_17_4/src/bin/pg_dump/pg_dump.c#L10846
@@ -534,17 +536,15 @@ class ExportProxy extends AbstractDriverProxy
     /**
      * Dump routines in the connected database
      *
+     * @param array<RoutineDto> $routines
+     *
      * @return Generator
      */
-    private function dumpRoutines(): Generator
+    private function dumpRoutines(array $routines): Generator
     {
-        if (!$this->options['routines']) {
-            return;
-        }
-
         // From dump.inc.php
         $style = $this->options['db_style'];
-        foreach ($this->engine()->routines() as $routine) {
+        foreach ($routines as $routine) {
             $routineName = $this->statement()->escapeId(trim($routine->name));
             $routineInfo = $this->engine()->routine($routine->specificName, $routine->type);
             if ($routineInfo === null) {
@@ -553,7 +553,8 @@ class ExportProxy extends AbstractDriverProxy
 
             $create = $this->getRoutineQuery($routine, $routineInfo);
             $this->statement()->setUtf8mb4($create);
-            yield "\n"; // Empty line
+            $charset = $this->statement()->getCharsetQuery();
+            yield $this->nl($charset, $charset === '' ? 1 : 2);
             if ($style !== 'DROP+CREATE') {
                 yield $this->nl("DROP {$routine->type} IF EXISTS $routineName;;");
             }
@@ -564,22 +565,21 @@ class ExportProxy extends AbstractDriverProxy
     /**
      * Dump events in the connected database
      *
+     * @param array<array<string, string>> $events
+     *
      * @return Generator
      */
-    private function dumpEvents(): Generator
+    private function dumpEvents(array $events): Generator
     {
-        if (!$this->options['events']) {
-            return;
-        }
-
         // From dump.inc.php
         $style = $this->options['db_style'];
-        foreach ($this->engine()->rows('SHOW EVENTS') as $row) {
+        foreach ($events as $row) {
             $eventName = $this->statement()->escapeId($row['Name']);
             $sql = "SHOW CREATE EVENT $eventName";
             $create = $this->statement()->removeDefiner($this->engine()->columnValue($sql, 3));
             $this->statement()->setUtf8mb4($create);
-            yield "\n"; // Empty line
+            $charset = $this->statement()->getCharsetQuery();
+            yield $this->nl($charset, $charset === '' ? 1 : 2);
             if ($style !== 'DROP+CREATE') {
                 yield $this->nl("DROP EVENT IF EXISTS $eventName;;");
             }
@@ -601,9 +601,35 @@ class ExportProxy extends AbstractDriverProxy
                 yield $this->nl($this->statement()->getUseDatabaseQuery($database, $style));
             }
 
-            yield from $this->dumpTypes();
-            yield from $this->dumpRoutines();
-            yield from $this->dumpEvents();
+            $types = $this->options['types'] ? $this->engine()->userTypes(true) : [];
+            $typeCount = count($types);
+            $routines = $this->options['routines'] ? $this->engine()->routines() : [];
+            $routineCount = count($routines);
+            $events = $this->options['events'] ? $this->engine()->rows('SHOW EVENTS') : [];
+            $eventCount = count($events);
+            $totalCount = $typeCount + $routineCount + $eventCount;
+
+            // MySQL requires to change the delimiter
+            $changeDelimiter = $this->engine()->sql() &&
+                ($typeCount + $routineCount + $eventCount) > 0;
+            if ($changeDelimiter) {
+                yield "\nDELIMITER ;;\n";
+            }
+
+            if ($typeCount > 0) {
+                yield from $this->dumpTypes($types);
+            }
+            if ($routineCount > 0) {
+                yield from $this->dumpRoutines($routines);
+            }
+            if ($eventCount > 0) {
+                yield from $this->dumpEvents($events);
+            }
+
+            // MySQL requires to change the delimiter
+            if ($changeDelimiter) {
+                yield "\nDELIMITER ;\n";
+            }
         }
 
         if (!$this->options['table_style'] && !$this->options['data_style']) {
