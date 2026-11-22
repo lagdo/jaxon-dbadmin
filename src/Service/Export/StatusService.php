@@ -2,11 +2,14 @@
 
 namespace Lagdo\DbAdmin\Support\Service\Export;
 
+use Lagdo\DbAdmin\Driver\Utils\TranslatorInterface;
 use Lagdo\DbAdmin\Support\Driver\DriverProxy;
 use Lagdo\DbAdmin\Support\Service\Storage\FileSystemService;
 use Lagdo\DbAdmin\Support\Service\Storage\StatusStorageMixin;
 
 use function in_array;
+use function mb_strlen;
+use function preg_match;
 use function trim;
 
 /**
@@ -19,10 +22,12 @@ class StatusService
     /**
      * @param StorageInterface $storage
      * @param DriverProxy $driver
+     * @param TranslatorInterface $trans
      * @param FileSystemService $nameService
      */
     public function __construct(private StorageInterface $storage,
-        private DriverProxy $driver, private FileSystemService $nameService)
+        private DriverProxy $driver, private TranslatorInterface $trans,
+        private FileSystemService $nameService)
     {}
 
     /**
@@ -42,19 +47,39 @@ class StatusService
     }
 
     /**
+     * @return array<string, array<string, string>>
+     */
+    protected function dumpStorages(): array
+    {
+        return $this->storage->dumps();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function dumpLabels(): array
+    {
+        return [];
+    }
+
+    /**
      * @param array $inputs
      *
-     * @return array|null
+     * @return string|null
      */
-    public function checkInputs(array $inputs): array|null
+    public function checkInputs(array $inputs): string|null
     {
+        if (($filename = $inputs['filename']) !== '') {
+            if (mb_strlen($filename) > 150) {
+                return $this->trans->lang('The filename length is greated than %s.', '100');
+            }
+            if (!preg_match('/^[a-zA-Z][a-zA-Z0-9\-\_]*$/', $filename)) {
+                return $this->trans->lang('The filename "%s" is invalid', $filename);
+            }
+        }
         foreach($this->driver->getExportSelection() as $name => $values) {
-            if(isset($inputs[$name])) {
-                $value = trim($inputs[$name]);
-                if (!in_array($value, $values)) {
-                    return [$name, $values];
-                }
-                $options[$name] = $value;
+            if(isset($inputs[$name]) && !in_array(trim($inputs[$name]), $values)) {
+                return $this->trans->lang('The "%s" value is incorrect.', $name);
             }
         }
 
@@ -68,7 +93,7 @@ class StatusService
      */
     private function inputs(array $inputs): array
     {
-        $booleans = ['types', 'routines', 'events', 'auto_increment', 'triggers'];
+        $booleans = ['types', 'routines', 'events', 'auto_increment', 'triggers', 'gzip'];
         // Convert checkbox values to boolean
         foreach ($booleans as $boolean) {
             $inputs[$boolean] = isset($inputs[$boolean]);
@@ -94,8 +119,11 @@ class StatusService
         $format = $inputs['format'] ?? 'sql';
         $extension = $extensions[$format] ?? $extensions['sql'];
 
-        $filename = $this->nameService->randomName();
-        $jsonFilename = "$filename.json";
+        $jsonFilename = $this->nameService->randomName();
+        if (($filename = $inputs['filename']) === '') {
+            $filename = $jsonFilename;
+        }
+        $jsonFilename = "$jsonFilename.json";
         $saved = $this->saveStatus($jsonFilename, [
             'status' => 'starting',
             'filename' => "$filename$extension",

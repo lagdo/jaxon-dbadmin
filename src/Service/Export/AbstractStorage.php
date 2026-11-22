@@ -2,13 +2,6 @@
 
 namespace Lagdo\DbAdmin\Support\Service\Export;
 
-use League\Flysystem\Filesystem;
-use League\Flysystem\FilesystemException;
-use League\Flysystem\UnableToReadFile;
-use League\Flysystem\UnableToWriteFile;
-
-use function Jaxon\storage;
-
 /**
  * Read and write database export files.
  */
@@ -17,44 +10,8 @@ abstract class AbstractStorage implements StorageInterface
     /**
      * @inheritDoc
      */
-    public function status(): array
+    public function dumps(): array
     {
         return [];
-    }
-
-    /**
-     * @return Filesystem
-     */
-    private function fs(): Filesystem
-    {
-        return storage()->get($this->storage());
-    }
-
-    /**
-     * @inheritdoc
-     */
-    public function write(string $content, string $filename): string
-    {
-        try {
-            $this->fs()->write($this->path($filename), "$content\n");
-        } catch (FilesystemException|UnableToWriteFile) {
-            return '';
-        }
-        // Return the link to the exported file.
-        return $this->url($filename);
-    }
-
-    /**
-     * @inheritdoc
-     */
-    public function read(string $filename): string|null
-    {
-        try {
-            $fs = $this->fs();
-            $filepath = $this->path($filename);
-            return $fs->fileExists($filepath) ? $fs->read($filepath) : null;
-        } catch (FilesystemException|UnableToReadFile) {
-            return null;
-        }
     }
 }

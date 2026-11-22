@@ -3,16 +3,22 @@
 namespace Lagdo\DbAdmin\Support\Service\Storage;
 
 use Lagdo\DbAdmin\Support\Driver\DriverProxy;
+use League\Flysystem\FileAttributes;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemException;
+use League\Flysystem\StorageAttributes;
 use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToWriteFile;
 use DateTime;
 
+use function array_combine;
 use function array_diff_key;
+use function array_filter;
+use function array_map;
 use function hash;
 use function json_decode;
 use function json_encode;
+use function number_format;
 
 trait StatusStorageMixin
 {
@@ -34,14 +40,6 @@ trait StatusStorageMixin
     private DriverProxy $driver;
 
     /**
-     * @return string
-     */
-    public function now(): string
-    {
-        return (new DateTime())->format(self::DATETIME_FORMAT);
-    }
-
-    /**
      * @return array
      */
     abstract protected function statusOptions(): array;
@@ -52,6 +50,24 @@ trait StatusStorageMixin
      * @return string
      */
     abstract protected function statusPath(string $filename): string;
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    abstract protected function dumpStorages(): array;
+
+    /**
+     * @return array<string, string>
+     */
+    abstract protected function dumpLabels(): array;
+
+    /**
+     * @return string
+     */
+    public function now(): string
+    {
+        return (new DateTime())->format(self::DATETIME_FORMAT);
+    }
 
     /**
      * @return Filesystem|null
@@ -147,5 +163,113 @@ trait StatusStorageMixin
         } catch (FilesystemException|UnableToReadFile) {
             return null;
         }
+    }
+
+    /**
+     * @param string $storage
+     *
+     * @return array|null
+     */
+    public function getDumpStorageOptions(string $storage): array|null
+    {
+        $options = $this->dumpStorages()[$storage] ?? null;
+        return match(true) {
+            $options === null => null,
+            isset($options['directory']) => ['directory' => $options['directory']],
+            isset($options['storage']) => ['storage' => $options['storage']],
+            default => null,
+        };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getStorageLabels(): array
+    {
+        $makeLabel = fn(array $dump) => !$this->makeStorage($dump) ? null : $dump['label'];
+        $storages = array_map($makeLabel, $this->dumpStorages());
+        return array_filter($storages, fn($label) => $label !== null);
+    }
+
+    /**
+     * @param string $storage
+     *
+     * @return string
+     */
+    public function getStorageLabel(string $storage): string
+    {
+        return $this->dumpStorages()[$storage]['label'] ?? '';
+    }
+
+    /**
+     * @param int|null $size
+     *
+     * @return string
+     */
+    private function formatSize(int|null $size): string
+    {
+        return match(true) {
+            $size === null => '',
+            $size >= 1 << 30 => number_format($size / (1 << 30), 2) . 'GB',
+            $size >= 1 << 20 => number_format($size / (1 << 20), 2) . 'MB',
+            $size >= 1 << 10 => number_format($size / (1 << 10), 2) . 'KB',
+            default => number_format($size) . ' bytes',
+        };
+    }
+
+    /**
+     * @param FileAttributes $dump
+     * @param array $labels
+     *
+     * @return string
+     */
+    private function makeDumpLabel(FileAttributes $dump, array $labels): string
+    {
+        $size = $this->formatSize($dump->fileSize());
+        $path = $dump->path();
+        $label = $labels[$path] ?? $path;
+        return $size === '' ? $label : "$label ($size)";
+    }
+
+    /**
+     * @param array<FileAttributes> $dumps
+     *
+     * @return array<string, string>
+     */
+    private function formatDumps(array $dumps): array
+    {
+        $labels = array_map(fn(FileAttributes $dump) =>
+            $this->makeDumpLabel($dump, $this->dumpLabels()), $dumps);
+
+        $paths = array_map(fn(FileAttributes $dump) => $dump->path(), $dumps);
+        return array_combine($paths, $labels);
+    }
+
+    /**
+     * @param string $storage
+     *
+     * @return Filesystem|null
+     */
+    private function getDumpStorage(string $storage): Filesystem|null
+    {
+        $options = $this->getDumpStorageOptions($storage);
+        return $options === null ? null : $this->makeStorage($options);
+    }
+
+    /**
+     * @param string $storage
+     *
+     * @return array<string, string>|null
+     */
+    public function getDumps(string $storage): array|null
+    {
+        if (($storage = $this->getDumpStorage($storage)) === null) {
+            return null;
+        }
+
+        $dumps = $storage->listContents('/')
+            ->filter(fn(StorageAttributes $attributes) => $attributes->isFile())
+            ->toArray();
+        return $this->formatDumps($dumps);
     }
 }

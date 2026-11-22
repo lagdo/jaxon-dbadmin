@@ -25,4 +25,9 @@ interface StorageInterface
      * @return string
      */
     public function url(string $filename): string;
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    public function dumps(): array;
 }

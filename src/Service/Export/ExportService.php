@@ -72,20 +72,25 @@ class ExportService
             return null;
         }
 
-        $output = $export['inputs']['output'] ?? 'save';
-        $contentDisposition = $output === 'open' ? 'inline' : 'attachment';
+        $databases = $export['databases'];
+        $inputs = $export['inputs'];
+
+        $output = $inputs['output'] ?? 'save';
+        $contentDisposition = 'attachment';
+        if ($output === 'open') {
+            // Can't open a gzipped file.
+            $inputs['gzip'] = false;
+            $contentDisposition = 'inline';
+        }
         $contentType = match(true) {
-            $output === 'gzip' => 'application/gzip',
+            $inputs['gzip'] => 'application/gzip',
             $output === 'open' => 'text/plain',
             $extension === 'sql' => 'application/sql',
             $extension === 'csv' => 'text/csv',
             default => 'text/plain',
         };
 
-        $databases = $export['databases'];
-        $inputs = $export['inputs'];
-
-        if ($inputs['output'] === 'gzip') {
+        if ($inputs['gzip']) {
             $filename .= '.gz';
         }
 
@@ -150,7 +155,7 @@ class ExportService
         $this->driver->selectDatabase($options->server, $options->database, $options->schema);
         $results = $this->driver->exportDatabases($options->databases, $options->inputs);
         if (!is_string($results)) {
-            if ($options->inputs['output'] === 'gzip') {
+            if ($options->inputs['gzip']) {
                 $results = $this->compress($results);
             }
             return $this->bufferize($results, $options);
