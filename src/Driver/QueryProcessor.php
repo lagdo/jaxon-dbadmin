@@ -18,6 +18,7 @@ use Lagdo\Facades\Logger;
 use Generator;
 
 use function count;
+use function implode;
 use function is_array;
 use function preg_match;
 
@@ -223,13 +224,13 @@ class QueryProcessor extends AbstractDriverProxy
             $this->executeUseStatement($query);
         }
 
-        if ($select === null && $options->inBatch && $options->batchSize > 0) {
+        if ($select === null && $options->inBatch) {
             $resultDto->batchBuffer[] = $query;
-            if (count($resultDto->batchBuffer) >= $options->batchSize) {
+            if ($options->batchSize > 0 &&
+                count($resultDto->batchBuffer) >= $options->batchSize) {
                 // Execute the batched queries.
                 $this->executeQueryBatch($resultDto);
             }
-
             return;
         }
 

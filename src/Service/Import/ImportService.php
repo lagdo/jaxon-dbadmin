@@ -58,7 +58,6 @@ class ImportService
         }
 
         $timeLimit = $options['timeLimit'] ?? -1;
-        $batchSize = $options['batchSize'] ?? 100;
         $queriesThreshold = $options['queriesThreshold'] ?? 500;
         $durationThreshold = $options['durationThreshold'] ?? 100;
 
@@ -79,6 +78,7 @@ class ImportService
 
         $status = $import['status'];
         $inputs = $import['inputs'];
+        $batchSize = $inputs['batch_size'] ?? 100;
 
         return new ImportOptions($file, $extension, $jsonFilename, $contentType,
             $contentDisposition, $server, $database, $schema, $inputs, $status,
@@ -260,7 +260,8 @@ class ImportService
             $options->inputs['error_stops'],
             $options->inputs['only_errors']
         );
-        $queryOptions->inBatch = true;
+        $queryOptions->batchSize = $options->batchSize;
+        $queryOptions->inBatch = $options->batchSize !== 1;
 
         $queryOptions->fileHandle = null;
         $queries = $this->driver->prepareImport($storage, $filepath, $queryOptions);

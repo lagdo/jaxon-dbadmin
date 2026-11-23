@@ -3,11 +3,10 @@
 namespace Lagdo\DbAdmin\App\Ui\Command;
 
 use Jaxon\Script\Call\JxnCall;
-use Lagdo\DbAdmin\App\Ajax\Admin\Db\Command;
+use Lagdo\DbAdmin\App\Ajax\Admin\Db\Command\ImportStorage;
 use Lagdo\DbAdmin\Support\Translator;
 use Lagdo\DbAdmin\App\Ui\Tab\Tab;
 use Lagdo\UiBuilder\BuilderInterface;
-use League\Flysystem\Filesystem;
 
 use function intdiv;
 use function Jaxon\jq;
@@ -74,36 +73,36 @@ class ImportUiBuilder
     private function importOptionsForm(): mixed
     {
         return $this->ui->form(
-            $this->ui->label($this->trans->lang('Import options')),
             $this->ui->div(
-                $this->ui->div(
-                    $this->ui->div(
-                        $this->ui->inputGroup(
-                            $this->ui->label(
-                                $this->ui->text($this->trans->lang('Stop on error'))
-                            ),
-                            $this->ui->checkbox()->setName('error_stops')
-                        )
+                $this->ui->inputGroup(
+                    $this->ui->label(
+                        $this->ui->text($this->trans->lang('Stop on error'))
                     ),
-                    $this->ui->div(
-                        $this->ui->inputGroup(
-                            $this->ui->label(
-                                $this->ui->text($this->trans->lang('Show only errors'))
-                            ),
-                            $this->ui->checkbox()->setName('only_errors')
-                        )
-                    )
-                )->setStyle('display: flex; column-gap: 10px;'),
-                $this->ui->div(
-                    $this->ui->inputGroup(
-                        $this->ui->label(
-                            $this->ui->text('The .sql, .gz, .gzip, .bz2, .bzip2 extensions are accepted.')
-                        )
-                    )
+                    $this->ui->checkbox()
+                        ->setName('error_stops')
                 )
-            )->setStyle('display: flex; justify-content: space-between;')
+            ),
+            $this->ui->div(
+                $this->ui->inputGroup(
+                    $this->ui->label(
+                        $this->ui->text($this->trans->lang('Show only errors'))
+                    ),
+                    $this->ui->checkbox()
+                        ->setName('only_errors')
+                )
+            ),
+            $this->ui->div(
+                $this->ui->inputGroup(
+                    $this->ui->label(
+                        $this->ui->text($this->trans->lang('Batch size'))
+                    ),
+                    $this->ui->input()
+                        ->setName('batch_size')
+                        ->setValue('100')
+                )
+            )
         )->setId($this->optionsFormId())
-            ->setStyle('width: 100%;');
+            ->setStyle('display: flex; column-gap: 10px;');
     }
 
     /**
@@ -118,34 +117,32 @@ class ImportUiBuilder
         $importHandler = $handler->importFromUpload($this->optionsValues())
             ->ifne(jq("#$uploadInputId")->val(), '')
             ->elseWarning($this->trans->lang('Please select a file'));
-        return $this->ui->col(
-            $this->ui->form(
-                $this->ui->when(isset($contents['upload']), fn() =>
-                    $this->ui->div(
-                        $this->ui->formField(
-                            $this->ui->inputGroup(
-                                $this->ui->button($this->ui->html($this->trans->lang('Select') . '&hellip;'))
-                                    ->primary()
-                                    // Trigger a click on the hidden file select component when the user clicks on the button.
-                                    ->jxnClick(jq("#$uploadInputId")->trigger('click')),
-                                $this->ui->input()
-                                    ->setType('text')
-                                    ->setReadonly('readonly'),
-                                $this->ui->button($this->ui->text($this->trans->lang('Execute')))
-                                    ->primary()
-                                    ->jxnClick($importHandler)
-                            ) // ->help($contents['upload'] ?? $contents['upload_disabled'])
-                        )->label($this->trans->lang('File upload')),
-                        $this->ui->div(
+        return $this->ui->form(
+            $this->ui->when(isset($contents['upload']), fn() =>
+                $this->ui->div(
+                    $this->ui->formField(
+                        $this->ui->inputGroup(
+                            $this->ui->button($this->ui->html($this->trans->lang('Select') . '&hellip;'))
+                                ->primary()
+                                // Trigger a click on the hidden file select component when the user clicks on the button.
+                                ->jxnClick(jq("#$uploadInputId")->trigger('click')),
                             $this->ui->input()
-                                ->setType('file')
-                                ->setName('dump')
-                                ->setId($uploadInputId)
-                        )->setStyle('display:none;'),
-                    )->setId($this->uploadWrapperId())
-                )
+                                ->setType('text')
+                                ->setReadonly('readonly'),
+                            $this->ui->button($this->ui->text($this->trans->lang('Execute')))
+                                ->primary()
+                                ->jxnClick($importHandler)
+                        )
+                    )->label($this->trans->lang('Upload')),
+                    $this->ui->div(
+                        $this->ui->input()
+                            ->setType('file')
+                            ->setName('dump')
+                            ->setId($uploadInputId)
+                    )->setStyle('display:none;')
+                )->setId($this->uploadWrapperId())
             )
-        )->setStyle('padding-right: 10px;');
+        );
     }
 
     /**
@@ -162,27 +159,25 @@ class ImportUiBuilder
             $importFile, $this->optionsValues())
                 ->ifne($importFile, '')
                 ->elseWarning($this->trans->lang('Please select a file'));
-        return $this->ui->col(
-            $this->ui->form(
-                $this->ui->formField(
-                    $this->ui->inputGroup(
-                        $this->ui->button($this->trans->lang('Select') . '&hellip;')
-                            ->primary()
-                            ->jxnClick(rq(Command\DumpStorage::class)->showStorages()),
-                        $this->ui->input()
-                            ->setType('text')
-                            ->setName('path')
-                            ->setValue('')
-                            ->setReadonly('readonly')
-                            ->setId($this->storageInputId())
-                            ->setDataStorage(''),
-                        $this->ui->button($this->trans->lang('Execute'))
-                            ->primary()
-                            ->jxnClick($importHandler)
-                    ) // ->help($this->trans->lang('Webserver file %s', ''))
-                )->label($this->trans->lang('From storage'))
-            )
-        )->setStyle('padding-left: 10px;');
+        return $this->ui->form(
+            $this->ui->formField(
+                $this->ui->inputGroup(
+                    $this->ui->button($this->trans->lang('Select') . '&hellip;')
+                        ->primary()
+                        ->jxnClick(rq(ImportStorage::class)->showStorages()),
+                    $this->ui->input()
+                        ->setType('text')
+                        ->setName('path')
+                        ->setValue('')
+                        ->setReadonly('readonly')
+                        ->setId($this->storageInputId())
+                        ->setDataStorage(''),
+                    $this->ui->button($this->trans->lang('Execute'))
+                        ->primary()
+                        ->jxnClick($importHandler)
+                )
+            )->label($this->trans->lang('From storage'))
+        );
     }
 
     /**
@@ -218,7 +213,7 @@ class ImportUiBuilder
     }
 
     /**
-     * @param array<string, array<string|Filesystem>> $storages
+     * @param array<string, string> $storages
      *
      * @return string
      */
@@ -230,7 +225,8 @@ class ImportUiBuilder
                     $this->ui->select(
                         $this->ui->option('')->selected(),
                         $this->ui->each($storages, fn(string $label, string $value) =>
-                            $this->ui->option($label)->setValue($value))
+                            $this->ui->option($label)
+                                ->setValue($value))
                     )->setId($this->storageSelectId())
                 )->label('Storage')
             )
@@ -259,27 +255,39 @@ class ImportUiBuilder
     /**
      * @param array $contents
      * @param JxnCall $handler
-     * @param string $section
      *
      * @return string
      */
-    public function import(array $contents, JxnCall $handler, string $section): string
+    public function import(array $contents, JxnCall $handler): string
     {
         return $this->ui->build(
             $this->ui->div(
-                $this->importOptionsForm()
-            )->setStyle('display: flex; flex-direction: row; column-gap: 10px; margin-bottom: 15px;'),
-            $this->ui->row(
-                $this->uploadForm($contents, $handler)
-                    ->unit(1, 2),
-                $this->ui->when(isset($contents['path']), fn() =>
-                    $this->storageForm($handler)
-                        ->unit(1, 2)
+                $this->ui->card(
+                    $this->ui->cardHeader(
+                        $this->trans->lang('Import options')
+                    ),
+                    $this->ui->cardBody(
+                        $this->importOptionsForm()
+                    )
                 )
             ),
-            $this->ui->div()
-                ->setStyle('margin-tom: 10px;')
-                ->tbnBindApp(rq(Command\Query\ImportResult::class), $section)
+            $this->ui->div(
+                $this->ui->card(
+                    $this->ui->cardHeader(
+                        $this->ui->text('Import file (.sql, .gz, .gzip, .bz2, .bzip2 extensions are accepted)')
+                    ),
+                    $this->ui->cardBody(
+                        $this->ui->div(
+                            $this->ui->div(
+                                $this->storageForm($handler)
+                            )->setStyle('flex: 1;'),
+                            $this->ui->div(
+                                $this->uploadForm($contents, $handler)
+                            )->setStyle('flex: 1;')
+                        )->setStyle('display: flex; column-gap: 10px;')
+                    )
+                )
+            )->setStyle('margin-top: 10px;')
         );
     }
 

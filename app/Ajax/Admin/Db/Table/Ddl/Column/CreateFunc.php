@@ -29,15 +29,19 @@ class CreateFunc extends FuncComponent
         ],[
             'title' => 'Add',
             'class' => 'primary',
-            'click' => $this->rq()->save($columnId, $this->columnUi->editFormValues()),
+            'click' => $this->rq()
+                ->save($columnId, $this->columnUi->editFormValues()),
         ]];
 
         $this->modal()->show($title, $content, $buttons);
 
-        $this->response()->jq('.dbadmin-column-edit-type',
-            '#' . $this->columnUi->editFormId())->trigger('change');
-        $this->response()->jq('.dbadmin-column-foreign-key',
-            '#' . $this->columnUi->editFormId())->trigger('change');
+        $editFormId = '#' . $this->columnUi->editFormId();
+        $this->response()
+            ->jq('.dbadmin-column-edit-type', $editFormId)
+            ->trigger('change');
+        $this->response()
+            ->jq('.dbadmin-column-foreign-key', $editFormId)
+            ->trigger('change');
     }
 
     /**

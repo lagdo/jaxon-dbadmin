@@ -70,6 +70,24 @@ trait StatusStorageMixin
     }
 
     /**
+     * @return array
+     */
+    private function dates(): array
+    {
+        $now = $this->now();
+        return [
+            'date' => [
+                'create' => $now,
+                'update' => $now,
+            ],
+            'duration' => [
+                'total' => 0,
+                'queries' => 0,
+            ],
+        ];
+    }
+
+    /**
      * @return Filesystem|null
      */
     public function statusStorage(): Filesystem|null
@@ -255,7 +273,7 @@ trait StatusStorageMixin
      *
      * @return Filesystem|null
      */
-    private function getDumpStorage(string $storage): Filesystem|null
+    public function getDumpStorage(string $storage): Filesystem|null
     {
         $options = $this->getDumpStorageOptions($storage);
         return $options === null ? null : $this->makeStorage($options);

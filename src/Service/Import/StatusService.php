@@ -62,24 +62,6 @@ class StatusService
     }
 
     /**
-     * @return array
-     */
-    private function dates(): array
-    {
-        $now = $this->now();
-        return [
-            'date' => [
-                'create' => $now,
-                'update' => $now,
-            ],
-            'duration' => [
-                'total' => 0,
-                'queries' => 0,
-            ],
-        ];
-    }
-
-    /**
      * @param array $inputs
      *
      * @return array
@@ -89,6 +71,7 @@ class StatusService
         return [
             'error_stops' => $inputs['error_stops'] ?? false,
             'only_errors' => $inputs['only_errors'] ?? false,
+            'batch_size' => $inputs['batch_size'],
         ];
     }
 
@@ -119,9 +102,9 @@ class StatusService
         $saved = $this->saveStatus($jsonFilename, [
             'status' => 'starting',
             'file' => $fileOptions,
-            ...$this->dates(),
             'inputs' => $this->inputs($inputs),
             'connect' => $this->connection(),
+            ...$this->dates(),
             'count' => $this->count(),
         ]);
         // Return the link to the exported file.

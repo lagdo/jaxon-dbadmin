@@ -51,7 +51,7 @@ trait ImportTrait
         $this->cl(PageActions::class)->clear();
 
         $contents = $this->driver()->getImportOptions()['contents'];
-        return $this->importUi->import($contents, $this->rq(), $this->section());
+        return $this->importUi->import($contents, $this->rq());
     }
 
     /**
@@ -71,6 +71,14 @@ trait ImportTrait
      */
     private function startImport(array $file, array $inputs): void
     {
+        if (!preg_match('/^[0-9]+$/', $inputs['batch_size'])) {
+            $this->alert()
+                ->title($this->trans()->lang('Error'))
+                ->error("The batch size '{$inputs['batch_size']}' is invalid.");
+            return;
+        }
+        $inputs['batch_size'] = (int)$inputs['batch_size'];
+
         // Create the import status file.
         $status = $this->statusService->initStatus($file, $inputs);
         if ($status === null) {

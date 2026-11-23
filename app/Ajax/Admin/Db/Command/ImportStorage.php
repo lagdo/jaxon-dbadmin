@@ -6,7 +6,7 @@ use Lagdo\DbAdmin\App\Ajax\Admin\Db\FuncComponent;
 use Lagdo\DbAdmin\App\Ui\Command\ImportUiBuilder;
 use Lagdo\DbAdmin\Support\Service\Import\StatusService;
 
-class DumpStorage extends FuncComponent
+class ImportStorage extends FuncComponent
 {
     /**
      * @param ImportUiBuilder $importUi
@@ -31,7 +31,8 @@ class DumpStorage extends FuncComponent
         ],[
             'title' => 'Select',
             'class' => 'primary',
-            'click' => $this->rq()->showDumps($this->importUi->storageSelectValue()),
+            'click' => $this->rq()
+                ->showDumps($this->importUi->storageSelectValue()),
         ]];
         $this->modal()->show($title, $content, $buttons);
     }
@@ -67,7 +68,8 @@ class DumpStorage extends FuncComponent
         ],[
             'title' => 'Select',
             'class' => 'primary',
-            'click' => $this->rq()->selectDump($storage, $this->importUi->dumpSelectValue()),
+            'click' => $this->rq()
+                ->selectDump($storage, $this->importUi->dumpSelectValue()),
         ]];
         $this->modal()->show($title, $content, $buttons);
     }
