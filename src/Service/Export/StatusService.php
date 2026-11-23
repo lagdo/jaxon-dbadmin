@@ -41,7 +41,7 @@ class StatusService
     /**
      * @inheritDoc
      */
-    protected function statusPath(string $filename): string
+    protected function storagePath(string $filename): string
     {
         return $this->storage->path($filename);
     }

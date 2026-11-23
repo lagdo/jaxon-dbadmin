@@ -49,7 +49,7 @@ trait StatusStorageMixin
      *
      * @return string
      */
-    abstract protected function statusPath(string $filename): string;
+    abstract protected function storagePath(string $filename): string;
 
     /**
      * @return array<string, array<string, string>>
@@ -136,7 +136,7 @@ trait StatusStorageMixin
                 return false;
             }
 
-            $storage->write($this->statusPath($filename),
+            $storage->write($this->storagePath($filename),
                 json_encode($content, JSON_PRETTY_PRINT));
         } catch (FilesystemException|UnableToWriteFile) {
             return false;
@@ -157,7 +157,7 @@ trait StatusStorageMixin
                 return null;
             }
 
-            $filepath = $this->statusPath($filename);
+            $filepath = $this->storagePath($filename);
             return !$storage->fileExists($filepath) ? null :
                 json_decode($storage->read($filepath), true);
         } catch (FilesystemException|UnableToReadFile) {
@@ -174,9 +174,14 @@ trait StatusStorageMixin
     {
         $options = $this->dumpStorages()[$storage] ?? null;
         return match(true) {
-            $options === null => null,
-            isset($options['directory']) => ['directory' => $options['directory']],
-            isset($options['storage']) => ['storage' => $options['storage']],
+            isset($options['directory']) => [
+                'shared' => $options['shared'] ?? false,
+                'directory' => $options['directory'],
+            ],
+            isset($options['storage']) => [
+                'shared' => $options['shared'] ?? false,
+                'storage' => $options['storage'],
+            ],
             default => null,
         };
     }
@@ -263,11 +268,15 @@ trait StatusStorageMixin
      */
     public function getDumps(string $storage): array|null
     {
+        if (($options = $this->getDumpStorageOptions($storage)) === null) {
+            return null;
+        }
         if (($storage = $this->getDumpStorage($storage)) === null) {
             return null;
         }
 
-        $dumps = $storage->listContents('/')
+        $rootDir = $options['shared'] ? '/' : $this->storagePath('/');
+        $dumps = $storage->listContents($rootDir)
             ->filter(fn(StorageAttributes $attributes) => $attributes->isFile())
             ->toArray();
         return $this->formatDumps($dumps);
