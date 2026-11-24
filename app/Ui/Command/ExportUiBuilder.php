@@ -3,11 +3,17 @@
 namespace Lagdo\DbAdmin\App\Ui\Command;
 
 use Jaxon\Script\Call\JxnCall;
+use Lagdo\DbAdmin\App\Ajax\Admin\Db\Command\ExportStorage;
 use Lagdo\DbAdmin\Support\Translator;
 use Lagdo\DbAdmin\App\Ui\Tab\Tab;
+use Lagdo\HtmlBuilder\Component\Component;
+use Lagdo\HtmlBuilder\HtmlComponent;
 use Lagdo\UiBuilder\BuilderInterface;
+use stdClass;
 
+use function array_map;
 use function Jaxon\pm;
+use function Jaxon\rq;
 
 class ExportUiBuilder
 {
@@ -54,14 +60,6 @@ class ExportUiBuilder
     private function formId(): string
     {
         return $this->tab()->app()->id('dbadmin-main-export-form');
-    }
-
-    /**
-     * @return string
-     */
-    private function exportResultsId(): string
-    {
-        return $this->tab()->app()->id('dbadmin-export-results');
     }
 
     /**
@@ -125,48 +123,15 @@ class ExportUiBuilder
     }
 
     /**
-     * @param JxnCall $rqExport
      * @param array $options
      *
-     * @return mixed
+     * @return Component
      */
-    private function optionsCol(JxnCall $rqExport, array $options): mixed
+    private function queriesOptions(array $options): Component
     {
         $hasDbOptions = isset($options['types']) ||
             isset($options['routines']) || isset($options['events']);
-        return $this->ui->col(
-            $this->ui->row(
-                $this->ui->col(
-                    $this->ui->label($options['output']['label'])
-                        ->setFor('output')
-                )->unit(1, 4),
-                $this->ui->col(
-                    $this->ui->each($options['output']['options'], fn($label, $value) =>
-                        $this->ui->radio()
-                            ->checked($options['output']['value'] === $value)
-                            ->setValue($value)
-                            ->setName('output')
-                            ->label($label)
-                    )
-                )->unit(2, 3)
-                    ->setStyle('display: flex; column-gap: 10px;')
-            ),
-            $this->ui->row(
-                $this->ui->col(
-                    $this->ui->label($options['format']['label'])
-                        ->setFor('format')
-                )->unit(1, 4),
-                $this->ui->col(
-                    $this->ui->each($options['format']['options'], fn($label, $value) =>
-                        $this->ui->radio()
-                            ->checked($options['format']['value'] === $value)
-                            ->setValue($value)
-                            ->setName('format')
-                            ->label($label)
-                    )
-                )->unit(2, 3)
-                    ->setStyle('display: flex; column-gap: 10px;')
-            ),
+        return $this->ui->list(
             $this->ui->when(isset($options['db_style']), fn() =>
                 $this->ui->row(
                     $this->ui->col(
@@ -189,34 +154,37 @@ class ExportUiBuilder
                         // Actually an offset. TODO: a parameter for that.
                         $this->ui->html('&nbsp;')
                     )->unit(1, 4),
-                    $this->ui->when(isset($options['types']), fn() =>
-                        $this->ui->col(
-                            $this->ui->checkbox()
-                                ->checked($options['types']['checked'])
-                                ->setName('types')
-                                ->setValue($options['types']['value'])
-                                ->label($options['types']['label'])
-                        )->unit(1, 4)
-                    ),
-                    $this->ui->when(isset($options['routines']), fn() =>
-                        $this->ui->col(
-                            $this->ui->checkbox()
-                                ->checked($options['routines']['checked'])
-                                ->setName('routines')
-                                ->setValue($options['routines']['value'])
-                                ->label($options['routines']['label'])
-                        )->unit(1, 4)
-                    ),
-                    $this->ui->when(isset($options['events']), fn() =>
-                        $this->ui->col(
-                            $this->ui->checkbox()
-                                ->checked($options['events']['checked'])
-                                ->setName('events')
-                                ->setValue($options['events']['value'])
-                                ->label($options['events']['label'])
-                        )->unit(1, 4)
-                    )
-                ),
+                    $this->ui->col(
+                        $this->ui->when(isset($options['types']), fn() =>
+                            $this->ui->inputGroup(
+                                $this->ui->label($options['types']['label']),
+                                $this->ui->checkbox()
+                                    ->checked($options['types']['checked'])
+                                    ->setName('types')
+                                    ->setValue($options['types']['value'])
+                            )->setStyle('width: auto;')
+                        ),
+                        $this->ui->when(isset($options['routines']), fn() =>
+                            $this->ui->inputGroup(
+                                $this->ui->label($options['routines']['label']),
+                                $this->ui->checkbox()
+                                    ->checked($options['routines']['checked'])
+                                    ->setName('routines')
+                                    ->setValue($options['routines']['value'])
+                            )->setStyle('width: auto;')
+                        ),
+                        $this->ui->when(isset($options['events']), fn() =>
+                            $this->ui->inputGroup(
+                                $this->ui->label($options['events']['label']),
+                                $this->ui->checkbox()
+                                    ->checked($options['events']['checked'])
+                                    ->setName('events')
+                                    ->setValue($options['events']['value'])
+                            )->setStyle('width: auto;')
+                        )
+                    )->unit(3, 4)
+                        ->setStyle('display: flex; column-gap: 10px;'),
+                )
             ),
             $this->ui->row(
                 $this->ui->col(
@@ -237,22 +205,25 @@ class ExportUiBuilder
                     // Actually an offset. TODO: a parameter for that.
                     $this->ui->html('&nbsp;')
                 )->unit(1, 4),
-                $this->ui->when(isset($options['triggers']), fn() =>
-                    $this->ui->col(
-                        $this->ui->checkbox()
-                            ->checked($options['triggers']['checked'])
-                            ->setName('triggers')
-                            ->setValue($options['triggers']['value'])
-                            ->label($options['triggers']['label'])
-                    )->unit(1, 4),
-                ),
                 $this->ui->col(
-                    $this->ui->checkbox()
-                        ->checked($options['auto_increment']['checked'])
-                        ->setName('auto_increment')
-                        ->setValue($options['auto_increment']['value'])
-                        ->label($options['auto_increment']['label'])
-                )->unit(1, 2)
+                    $this->ui->inputGroup(
+                        $this->ui->label($options['auto_increment']['label']),
+                        $this->ui->checkbox()
+                            ->checked($options['auto_increment']['checked'])
+                            ->setName('auto_increment')
+                            ->setValue($options['auto_increment']['value'])
+                    )->setStyle('width: auto;'),
+                    $this->ui->when(isset($options['triggers']), fn() =>
+                        $this->ui->inputGroup(
+                            $this->ui->label($options['triggers']['label']),
+                            $this->ui->checkbox()
+                                ->checked($options['triggers']['checked'])
+                                ->setName('triggers')
+                                ->setValue($options['triggers']['value'])
+                        )->setStyle('width: auto;')
+                    ),
+                )->unit(3, 4)
+                    ->setStyle('display: flex; column-gap: 10px;'),
             ),
             $this->ui->row(
                 $this->ui->col(
@@ -267,124 +238,243 @@ class ExportUiBuilder
                         )
                     )->setName('data_style')
                 )->unit(2, 3)
-            ),
-            $this->ui->row(
-                $this->ui->col(
-                    // Actually an offset. TODO: a parameter for that.
-                    $this->ui->html('&nbsp;')
-                )->unit(1, 4),
-                $this->ui->col(
-                    $this->ui->button($this->ui->text($this->trans->lang('Export')))
-                        ->primary()
-                        ->setStyle('padding-left: 30px; padding-right: 30px;')
-                        ->jxnClick($rqExport->export(pm()->form($this->formId())))
-                )->unit(1, 3)
             )
         );
     }
 
     /**
-     * @param array $databases
-     *
-     * @return mixed
+     * @return string
      */
-    private function databases(array $databases): mixed
+    public function selectActionId(): string
     {
-        return $this->ui->div(
-            $this->ui->table(
-                $this->ui->tableHead(
-                    $this->ui->tableRow(
-                        $this->ui->tableHeadCell(
-                            $this->ui->checkbox()
-                                ->checked(true)
-                                ->setId($this->databaseNameId() . '-all')
-                                ->label($databases['headers'][0])
-                        ),
-                        $this->ui->tableHeadCell(
-                            $this->ui->checkbox()
-                                ->checked(true)
-                                ->setId($this->databaseDataId() . '-all')
-                                ->label($databases['headers'][1])
-                        )
+        return $this->tab()->app()->id('dbadmin-export-storage-action');
+    }
+
+    /**
+     * @return string
+     */
+    public function storageInputId(): string
+    {
+        return $this->tab()->app()->id('dbadmin-export-storage-input');
+    }
+
+    /**
+     * @return string
+     */
+    public function storageHiddenId(): string
+    {
+        return $this->tab()->app()->id('dbadmin-export-storage-hidden');
+    }
+
+    /**
+     * @param array $options
+     *
+     * @return Component
+     */
+    private function outputOptions(array $options): Component
+    {
+        $selectActionId = $this->selectActionId();
+        $storageId = $this->storageHiddenId();
+        $storageValue = pm()->input($storageId);
+        $storageFieldId = $this->tab()->app()->id('dbadmin-export-storage-field');
+        $gzipFieldId = $this->tab()->app()->id('dbadmin-export-gzip-field');
+
+        $format = $options['format'];
+        $gzip = $options['gzip'];
+
+        return $this->ui->list(
+            $this->ui->row(
+                $this->ui->col(
+                    $this->ui->label($this->trans->lang('File'))
+                )->unit(1, 4),
+                $this->ui->col(
+                    $this->ui->inputGroup(
+                        $this->ui->input()
+                            ->setName('filename')
+                            ->setPlaceholder($this->trans->lang('Name, without extension')),
+                        $this->ui->select(
+                            $this->ui->each($format['options'], fn($label, $value) =>
+                                $this->ui->option($label)
+                                    ->selected($format['value'] === $value)
+                                    ->setValue($value)
+                            )
+                        )->setName('format')
+                            ->shrink()
                     )
-                ),
-                $this->ui->tableBody(
-                    $this->ui->each($databases['details'], fn($database, $pos) =>
-                        $this->ui->tableRow(
-                            $this->ui->tableDataCell(
+                )->unit(3, 4)
+            ),
+            $this->ui->row(
+                $this->ui->col(
+                    $this->ui->label('Action')
+                )->unit(1, 4),
+                $this->ui->col(
+                    $this->ui->div(
+                        $this->ui->select(
+                            $this->ui->option('Save')
+                                ->setValue('save'),
+                            $this->ui->option('Open')
+                                ->setValue('open'),
+                            $this->ui->option('Store')
+                                ->setValue('store'),
+                        )->setId($selectActionId)
+                            ->setName('action')
+                            ->jxnOn('change', jo('jaxon.dbadmin')
+                                ->onExportActionChanged($selectActionId, $storageFieldId, $gzipFieldId))
+                    )->setStyle('flex: 1;'),
+                    $this->ui->div(
+                        $this->ui->inputGroup(
+                            $this->ui->label('Gzip'),
+                            $this->ui->checkbox()
+                                ->setValue('gzip')
+                                ->setName('gzip')
+                                ->when($gzip['disabled'], fn($checkbox) => $checkbox->disable())
+                        )
+                    )->setId($gzipFieldId)
+                )->unit(3, 4)
+                    ->setStyle('display: flex; column-gap: 10px;')
+            ),
+            $this->ui->row(
+                $this->ui->col(
+                    $this->ui->label('Storage')
+                )->unit(1, 4),
+                $this->ui->col(
+                    $this->ui->div(
+                        $this->ui->inputGroup(
+                            $this->ui->button('<i class="fa-solid fa-folder"></i>')
+                                ->secondary()
+                                ->outline()
+                                ->disable()
+                                ->jxnClick(rq(ExportStorage::class)->showStorages()),
+                            // This input displays the chosen storage label.
+                            $this->ui->input()
+                                ->setValue('')
+                                ->setReadonly('readonly')
+                                ->setId($this->storageInputId())
+                                ->disable(),
+                            $this->ui->button('<i class="fa-solid fa-file-lines"></i>')
+                                ->secondary()
+                                ->outline()
+                                ->disable()
+                                ->jxnClick(rq(ExportStorage::class)
+                                    ->showDumps($storageValue)->ifne($storageValue, '')),
+                        ),
+                        // A hidden input for the chosen storage real value.
+                        $this->ui->input()
+                            ->setName('storage')
+                            ->setType('hidden')
+                            ->setId($storageId)
+                    )->setStyle('flex: 1;')
+                )->unit(3, 4)
+            )->setId($storageFieldId)
+        );
+    }
+
+    /**
+     * @param stdClass $head
+     * @param stdClass $body
+     *
+     * @return HtmlComponent
+     */
+    private function selectionCard(stdClass $head, stdClass $body): HtmlComponent
+    {
+        return $this->ui->card(
+            $this->ui->cardHeader(
+                $this->ui->div(
+                    $this->ui->inputGroup(
+                        $this->ui->checkbox()
+                            ->checked(true)
+                            ->setId($head->allNameId),
+                        $this->ui->input()
+                            ->setValue($head->allNameLabel)
+                            ->setDisabled(true),
+                        $this->ui->input()
+                            ->setValue($head->allDataLabel)
+                            ->setStyle('text-align: right;')
+                            ->setDisabled(true),
+                        $this->ui->checkbox()
+                            ->checked(true)
+                            ->setId($head->allDataId)
+                    )
+                )
+            ),
+            $this->ui->cardBody(
+                $this->ui->div(
+                    $this->ui->each($body->items, fn($item, $pos) =>
+                        $this->ui->div(
+                            $this->ui->inputGroup(
                                 $this->ui->checkbox()
                                     ->checked(true)
-                                    ->setName('database_list[]')
-                                    ->setClass($this->databaseNameClass)
-                                    ->setValue($database['name'])
-                                    ->setDataPos($pos)
-                                    ->label($database['name'])
-                            ),
-                            $this->ui->tableDataCell(
+                                    ->setName($body->checkName)
+                                    ->setClass($body->nameClass)
+                                    ->setValue($item->name)
+                                    ->setDataPos($pos),
+                                $this->ui->input()
+                                    ->setValue($item->name)
+                                    ->setDisabled(true),
                                 $this->ui->checkbox()
                                     ->checked(true)
-                                    ->setName('database_data[]')
-                                    ->setId($this->tab()->app()->id("{$this->databaseDataClass}-$pos"))
-                                    ->setClass($this->databaseDataClass)
-                                    ->setValue($database['name'])
+                                    ->setName($body->checkData)
+                                    ->setId($this->tab()->app()->id("{$body->dataClass}-{$pos}"))
+                                    ->setClass($body->dataClass)
+                                    ->setValue($item->name)
                             )
                         )
                     )
-                )
-            )->border()
-        );
+                )->setStyle('display: flex; flex-direction: column; row-gap: 5px;')
+            )
+         );
+    }
+
+    /**
+     * @param array $databases
+     *
+     * @return HtmlComponent
+     */
+    private function databases(array $databases): HtmlComponent
+    {
+        $head = (object)[
+            'allNameId' => $this->databaseNameId() . '-all',
+            'allNameLabel' => $databases['headers'][0],
+            'allDataId' => $this->databaseDataId() . '-all',
+            'allDataLabel' => $databases['headers'][1],
+        ];
+        $body = (object)[
+            'checkName' => 'database_list[]',
+            'nameClass' => $this->databaseNameClass,
+            'checkData' => 'database_data[]',
+            'dataClass' => $this->databaseDataClass,
+            'items' => array_map(fn(array $database) => (object)[
+                'name' => $database['name'],
+            ], $databases['details']),
+        ];
+
+        return $this->selectionCard($head, $body);
     }
 
     /**
      * @param array $tables
      *
-     * @return mixed
+     * @return HtmlComponent
      */
-    private function tables(array $tables): mixed
+    private function tables(array $tables): HtmlComponent
     {
-        return $this->ui->div(
-            $this->ui->table(
-                $this->ui->tableHead(
-                    $this->ui->tableRow(
-                        $this->ui->tableHeadCell(
-                            $this->ui->checkbox()
-                                ->checked(true)
-                                ->setId($this->tableNameId() . '-all')
-                                ->label($tables['headers'][0])
-                        ),
-                        $this->ui->tableHeadCell(
-                            $this->ui->checkbox()
-                                ->checked(true)
-                                ->setId($this->tableDataId() . '-all')
-                                ->label($tables['headers'][1])
-                        )
-                    )
-                ),
-                $this->ui->tableBody(
-                    $this->ui->each($tables['details'], fn($table, $pos) =>
-                        $this->ui->tableRow(
-                            $this->ui->tableDataCell(
-                                $this->ui->checkbox()
-                                    ->checked(true)
-                                    ->setName('table_list[]')
-                                    ->setClass($this->tableNameClass)
-                                    ->setValue($table['name'])
-                                    ->setDataPos($pos)
-                                    ->label($table['name'])
-                            ),
-                            $this->ui->tableDataCell(
-                                $this->ui->checkbox()
-                                    ->checked(true)
-                                    ->setName('table_data[]')
-                                    ->setId($this->tableDataId() . "-$pos")
-                                    ->setClass($this->tableDataClass)
-                                    ->setValue($table['name'])
-                            )
-                        )
-                    )
-                )
-            )->border()
-        );
+        $head = (object)[
+            'allNameId' => $this->tableNameId() . '-all',
+            'allNameLabel' => $tables['headers'][0],
+            'allDataId' => $this->tableDataId() . '-all',
+            'allDataLabel' => $tables['headers'][1],
+        ];
+        $body = (object)[
+            'checkName' => 'table_list[]',
+            'nameClass' => $this->tableNameClass,
+            'checkData' => 'table_data[]',
+            'dataClass' => $this->tableDataClass,
+            'items' => array_map(fn(array $table) => (object)[
+                'name' => $table['name'],
+            ], $tables['details']),
+        ];
+
+        return $this->selectionCard($head, $body);
     }
 
     /**
@@ -395,30 +485,100 @@ class ExportUiBuilder
      */
     public function export(JxnCall $rqExport, array $options): string
     {
+        $formId = $this->formId();
         return $this->ui->build(
-            $this->ui->row(
-                $this->ui->col(
-                    $this->ui->form(
-                        $this->ui->row(
-                            $this->optionsCol($rqExport, $options['options'])
-                                ->unit(1, 2),
-                            $this->ui->when(isset($options['databases']), fn() =>
-                                $this->ui->col(
-                                    $this->databases($options['databases'])
-                                )->unit(1, 2)
+            $this->ui->div(
+                $this->ui->form(
+                    $this->ui->row(
+                        $this->ui->col(
+                            $this->ui->card(
+                                $this->ui->cardHeader(
+                                    $this->ui->text('Queries')
+                                ),
+                                $this->ui->cardBody(
+                                    $this->queriesOptions($options['options'])
+                                )
                             ),
-                            $this->ui->when(isset($options['tables']), fn() =>
-                                $this->ui->col(
+                            $this->ui->card(
+                                $this->ui->cardHeader(
+                                    $this->ui->text('Output')
+                                ),
+                                $this->ui->cardBody(
+                                    $this->outputOptions($options['options']),
+                                    $this->ui->row(
+                                        $this->ui->col(
+                                            $this->ui->button($this->ui->text($this->trans->lang('Export')))
+                                                ->primary()
+                                                ->setStyle('padding-left: 30px; padding-right: 30px;')
+                                                ->jxnClick($rqExport->export(pm()->form($formId)))
+                                        )->unit(1, 4)
+                                    )
+                                )
+                            )->setStyle('margin-top: 10px;')
+                        )->unit(7, 12),
+                        $this->ui->col(
+                            $this->ui->pick(
+                                $this->ui->when(isset($options['databases']), fn() =>
+                                    $this->databases($options['databases'])
+                                ),
+                                $this->ui->when(isset($options['tables']), fn() =>
                                     $this->tables($options['tables'])
-                                )->unit(1, 2)
+                                )
                             )
-                        )
-                    )->setId($this->formId())
-                )->unit(1, 1),
-                $this->ui->col()
-                    ->unit(1, 1)
-                    ->setId($this->exportResultsId())
+                        )->unit(5, 12)
+                            ->setStyle('padding-left: 15px;')
+                    )
+                )->setId($formId)
             )->setStyle('margin-right: 3px;')
+        );
+    }
+
+    /**
+     * @return string
+     */
+    private function storageSelectId(): string
+    {
+        return $this->tab()->app()->id('dbadmin-export-select-storage');
+    }
+
+    /**
+     * @return mixed
+     */
+    public function storageSelectValue(): mixed
+    {
+        return pm()->select($this->storageSelectId());
+    }
+
+    /**
+     * @param array<string, string> $storages
+     *
+     * @return string
+     */
+    public function selectStorageForm(array $storages): string
+    {
+        return $this->ui->build(
+            $this->ui->form(
+                $this->ui->formField(
+                    $this->ui->select(
+                        $this->ui->option('')->selected(),
+                        $this->ui->each($storages, fn(string $label, string $value) =>
+                            $this->ui->option($label)
+                                ->setValue($value))
+                    )->setId($this->storageSelectId())
+                )->label('Storage')
+            )
+        );
+    }
+
+    /**
+     * @param array<string, string> $dumps
+     *
+     * @return string
+     */
+    public function showDumps(array $dumps): string
+    {
+        return $this->ui->build(
+            $this->ui->each($dumps, fn(string $label) => $this->ui->div($label))
         );
     }
 }

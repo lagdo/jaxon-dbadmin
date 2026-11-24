@@ -10,20 +10,19 @@ class Export extends Component
     use ExportTrait;
 
     /**
-     * @inheritDoc
+     * @return array
      */
-    protected function before(): void
+    protected function exportSelection(): array
     {
-        $this->activateServerCommandMenu('server-export');
+        return $this->exportUi->databaseIds();
     }
 
     /**
      * @inheritDoc
      */
-    protected function after(): void
+    protected function before(): void
     {
-        $this->response()->jo('jaxon.dbadmin')
-            ->setExportEventHandlers(...$this->exportUi->databaseIds());
+        $this->activateServerCommandMenu('server-export');
     }
 
     /**

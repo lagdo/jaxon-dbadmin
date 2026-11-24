@@ -18,16 +18,10 @@ use function array_map;
 use function hash;
 use function json_decode;
 use function json_encode;
-use function number_format;
 
 trait StatusStorageMixin
 {
     use StorageMixin;
-
-    /**
-     * @var string
-     */
-    public const DATETIME_FORMAT = 'Y-m-d H:i:s.v';
 
     /**
      * @var Filesystem|null
@@ -222,22 +216,6 @@ trait StatusStorageMixin
     public function getStorageLabel(string $storage): string
     {
         return $this->dumpStorages()[$storage]['label'] ?? '';
-    }
-
-    /**
-     * @param int|null $size
-     *
-     * @return string
-     */
-    private function formatSize(int|null $size): string
-    {
-        return match(true) {
-            $size === null => '',
-            $size >= 1 << 30 => number_format($size / (1 << 30), 2) . 'GB',
-            $size >= 1 << 20 => number_format($size / (1 << 20), 2) . 'MB',
-            $size >= 1 << 10 => number_format($size / (1 << 10), 2) . 'KB',
-            default => number_format($size) . ' bytes',
-        };
     }
 
     /**

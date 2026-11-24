@@ -454,7 +454,7 @@ class ExportProxy extends AbstractDriverProxy
     {
         $export = $this->export();
         return [
-            'output' => array_keys($export->getSelectOutputValues()),
+            'action' => array_keys($export->getSelectActionValues()),
             'format' => array_keys($export->getSelectFormatValues()),
             'db_style' => $export->getSelectDatabaseValues(),
             'table_style' => $export->getSelectTableValues(),

@@ -125,19 +125,6 @@ class PageUi
      */
     private function getColumnHtmlValue(ColumnDto $column, int $textLength, mixed $value): string
     {
-        // if (\is_array($value)) {
-        //     $expression = '';
-        //     foreach ($value as $k => $v) {
-        //         $expression .= '<tr>' . ($value != \array_values($value) ?
-        //             '<th>' . $this->utils()->html($k) :
-        //             '') . '<td>' . $this->getColumnHtmlValue($column, $v, $textLength);
-        //     }
-        //     return "<table cellspacing='0'>$expression</table>";
-        // }
-        // if (!$link) {
-        //     $link = $this->selectLink($value, $column);
-        // }
-
         $expression = $value;
         if (!empty($expression)) {
             $expression = match(true) {
@@ -163,16 +150,9 @@ class PageUi
      */
     public function getColumnValue(ColumnDto $column, int $textLength, mixed $value): array
     {
-        /*if ($value != "" && (!isset($email_columns[$key]) || $email_columns[$key] != "")) {
-            //! filled e-mails can be contained on other pages
-            $email_columns[$key] = ($this->isMail($value) ? $names[$key] : "");
-        }*/
         return [
-            // 'id',
-            // 'text' => preg_match('~text|lob~', $column->type),
             'html' => $this->getColumnHtmlValue($column, $textLength, $value),
             'value' => $value,
-            // 'editable' => false,
         ];
     }
 
@@ -279,23 +259,12 @@ class PageUi
      *
      * @return array
      */
-    public function dumpOutput(): array
+    public function dumpAction(): array
     {
-        $gzip = function_exists('gzencode') ? ['gzip' => 'gzip'] : [];
         return [
             'save' => $this->utils()->lang('save'),
-            ...$gzip,
             'open' => $this->utils()->lang('open'),
+            'store' => $this->utils()->lang('store'),
         ];
-    }
-
-    /**
-     * Set the path of the file for webserver load
-     *
-     * @return string
-     */
-    public function importServerPath(): string
-    {
-        return 'dbadmin.sql';
     }
 }

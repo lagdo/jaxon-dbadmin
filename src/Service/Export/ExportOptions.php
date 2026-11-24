@@ -2,12 +2,14 @@
 
 namespace Lagdo\DbAdmin\Support\Service\Export;
 
+use League\Flysystem\Filesystem;
+
 class ExportOptions
 {
     public function __construct(
-        public readonly string $filename,
-        public readonly string $extension,
         public readonly string $jsonFilename,
+        public readonly array $inputs,
+        public readonly array $file,
         public readonly string $contentType,
         public readonly string $contentDisposition,
         // The database to connect to.
@@ -16,12 +18,24 @@ class ExportOptions
         public readonly string $schema,
         // The data to export
         public readonly array $databases,
-        public readonly array $inputs,
         // The other options
         public readonly int $bufferLimit,
-        public readonly int $timeLimit
+        public readonly int $timeLimit,
+        public readonly Filesystem|null $storage
     )
     {}
+
+    /**
+     * @return string
+     */
+    public function filename(): string
+    {
+        $filename = "{$this->file['name']}.{$this->file['extension']}";
+        if ($this->inputs['gzip']) {
+            $filename .= '.gz';
+        }
+        return $filename;
+    }
 
     /**
      * @return string
@@ -36,6 +50,8 @@ class ExportOptions
      */
     public function contentDisposition(): string
     {
-        return "{$this->contentDisposition}; filename=\"{$this->filename}\"";
+        $filename = $this->inputs['action'] !== 'store' ?
+            $this->filename() : "{$this->file['name']}.log";
+        return "{$this->contentDisposition}; filename=\"{$filename}\"";
     }
 }

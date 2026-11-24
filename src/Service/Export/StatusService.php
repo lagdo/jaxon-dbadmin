@@ -70,8 +70,9 @@ class StatusService
     public function checkInputs(array $inputs): string|null
     {
         if (($filename = $inputs['filename']) !== '') {
-            if (mb_strlen($filename) > 150) {
-                return $this->trans->lang('The filename length is greated than %s.', '100');
+            $maxlen = 150;
+            if (mb_strlen($filename) > $maxlen) {
+                return $this->trans->lang('The filename length is greated than %d.', $maxlen);
             }
             if (!preg_match('/^[a-zA-Z][a-zA-Z0-9\-\_]*$/', $filename)) {
                 return $this->trans->lang('The filename "%s" is invalid', $filename);
@@ -80,6 +81,12 @@ class StatusService
         foreach($this->driver->getExportSelection() as $name => $values) {
             if(isset($inputs[$name]) && !in_array(trim($inputs[$name]), $values)) {
                 return $this->trans->lang('The "%s" value is incorrect.', $name);
+            }
+        }
+        if ($inputs['action'] === 'store') {
+            $storages = $this->storage->dumps();
+            if (!isset($storages[$inputs['storage']])) {
+                return $this->trans->lang('Unable to find the selected storage.');
             }
         }
 
@@ -111,10 +118,10 @@ class StatusService
     public function initStatus(array $databases, array $inputs): string|null
     {
         $extensions = [
-            'sql' => '.sql',
-            'csv' => '.csv',
-            'csv;' => '.csv',
-            'tsv' => '.txt',
+            'sql' => 'sql',
+            'csv' => 'csv',
+            'csv;' => 'csv',
+            'tsv' => 'txt',
         ];
         $format = $inputs['format'] ?? 'sql';
         $extension = $extensions[$format] ?? $extensions['sql'];
@@ -126,10 +133,15 @@ class StatusService
         $jsonFilename = "$jsonFilename.json";
         $saved = $this->saveStatus($jsonFilename, [
             'status' => 'starting',
-            'filename' => "$filename$extension",
+            'file' => [
+                'name' => $filename,
+                'extension' => $extension,
+            ],
             'databases' => $databases,
             'inputs' => $this->inputs($inputs),
             'connect' => $this->connection(),
+            ...$this->dates(),
+            'count' => ['total' => 0],
         ]);
         // Return the link to the exported file.
         return !$saved ? null : $this->storage->url($jsonFilename);

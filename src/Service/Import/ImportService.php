@@ -7,16 +7,15 @@ use Lagdo\DbAdmin\Support\Driver\DriverProxy;
 use Lagdo\DbAdmin\Support\Driver\UiDto\QueryOptions;
 use Lagdo\DbAdmin\Support\Driver\UiDto\QueryResultDto;
 use Lagdo\DbAdmin\Support\Service\Admin\AuditDatabase;
+use Lagdo\DbAdmin\Support\Service\Storage\StatusServiceMixin;
 use Lagdo\DbAdmin\Support\Service\Storage\StorageMixin;
 use Lagdo\Facades\Logger;
 use Closure;
-use DateTime;
 use Generator;
 
 use function fclose;
 use function is_resource;
 use function pathinfo;
-use function round;
 use function set_time_limit;
 
 /**
@@ -25,6 +24,7 @@ use function set_time_limit;
 class ImportService
 {
     use StorageMixin;
+    use StatusServiceMixin;
 
     /**
      * @param DriverProxy $driver
@@ -71,8 +71,6 @@ class ImportService
             return null;
         }
 
-        $file = $import['file'];
-        $extension = pathinfo($file['path'], PATHINFO_EXTENSION);
         $contentDisposition = 'attachment';
         $contentType = 'text/plain';
 
@@ -80,8 +78,8 @@ class ImportService
         $inputs = $import['inputs'];
         $batchSize = $inputs['batch_size'] ?? 100;
 
-        return new ImportOptions($file, $extension, $jsonFilename, $contentType,
-            $contentDisposition, $server, $database, $schema, $inputs, $status,
+        return new ImportOptions($inputs, $jsonFilename, $contentType,
+            $contentDisposition, $server, $database, $schema, $status,
             $timeLimit, $batchSize, $queriesThreshold, $durationThreshold);
     }
 
@@ -105,7 +103,7 @@ class ImportService
      *
      * @return void
      */
-    public function starting(ImportOptions $options): void
+    private function starting(ImportOptions $options): void
     {
         $this->updateStatus($options, static function(array $import) {
             $import['status'] = 'preparing';
@@ -119,7 +117,7 @@ class ImportService
      *
      * @return void
      */
-    public function started(ImportOptions $options, array $count): void
+    private function started(ImportOptions $options, array $count): void
     {
         $this->updateStatus($options, static function(array $import) use($count) {
             $import['status'] = 'running';
@@ -133,28 +131,13 @@ class ImportService
      *
      * @return void
      */
-    public function failed(ImportOptions $options): void
+    private function failed(ImportOptions $options): void
     {
         $this->updateStatus($options, static function(array $import) {
             $import['status'] = 'completed';
             $import['result'] = 'failure';
             return $import;
         });
-    }
-
-    /**
-     * @param array $date
-     *
-     * @return int
-     */
-    private function totalDuration(array $date): int
-    {
-        $format = StatusService::DATETIME_FORMAT;
-        $createTs = DateTime::createFromFormat($format, $date['create']);
-        $updateTs = DateTime::createFromFormat($format, $date['update']);
-        $seconds = $updateTs->getTimestamp() - $createTs->getTimestamp();
-        $microseconds = (int)$updateTs->format('u') - (int)$createTs->format('u');
-        return (int)round(($seconds * 1000) + ($microseconds / 1000));
     }
 
     /**
@@ -179,9 +162,10 @@ class ImportService
      *
      * @return void
      */
-    public function completed(ImportOptions $options): void
+    private function completed(ImportOptions $options): void
     {
-        $this->updateStatus($options, static function(array $import) {
+        $this->updateStatus($options, function(array $import) {
+            $import['duration']['total'] = $this->totalDuration($import['date']);
             $import['status'] = 'completed';
             $import['result'] = 'success';
             return $import;
@@ -253,8 +237,8 @@ class ImportService
         $this->starting($options);
         yield $this->logMessage('[info] Starting import...');
 
-        $storage = $this->makeStorage($options->file);
-        $filepath = $options->file['path'];
+        $storage = $this->makeStorage($options->inputs['file']);
+        $filepath = $options->inputs['file']['path'];
 
         $queryOptions = new QueryOptions(
             $options->inputs['error_stops'],

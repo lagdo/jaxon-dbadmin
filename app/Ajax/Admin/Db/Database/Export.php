@@ -11,6 +11,14 @@ class Export extends Component
 {
     use ExportTrait;
 
+    /**
+     * @return array
+     */
+    protected function exportSelection(): array
+    {
+        return $this->exportUi->tableIds();
+    }
+
     protected function setDatabase(): void
     {
         [, $database] = $this->getCurrentDb();
@@ -23,15 +31,6 @@ class Export extends Component
     protected function before(): void
     {
         $this->activateDatabaseCommandMenu('database-export');
-    }
-
-    /**
-     * @inheritDoc
-     */
-    protected function after(): void
-    {
-        $this->response()->jo('jaxon.dbadmin')
-            ->setExportEventHandlers(...$this->exportUi->tableIds());
     }
 
     /**

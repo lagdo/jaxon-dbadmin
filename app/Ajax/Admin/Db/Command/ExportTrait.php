@@ -28,6 +28,24 @@ trait ExportTrait
     abstract protected function driver(): DriverProxy;
 
     /**
+     * @return array
+     */
+    abstract protected function exportSelection(): array;
+
+    /**
+     * @return void
+     */
+    protected function after(): void
+    {
+        $this->response()
+            ->jo('jaxon.dbadmin')
+            ->setExportEventHandlers(...$this->exportSelection());
+        $this->response()
+            ->jq('#' . $this->exportUi->selectActionId())
+            ->trigger('change');
+    }
+
+    /**
      * @return string
      */
     protected function content(): string
@@ -54,12 +72,12 @@ trait ExportTrait
             return;
         }
 
-        $errors = $this->statusService->checkInputs($formValues);
-        if ($errors !== null) {
-            [$name, $allowedValues] = $errors;
+        $errorMessage = $this->statusService->checkInputs($formValues);
+        if ($errorMessage !== null) {
             $this->alert()
                 ->title($this->trans()->lang('Error'))
-                ->error($this->trans()->lang('The "%s" value is incorrect.', $name));
+                ->error($errorMessage);
+            return;
         }
 
         // Create the export status file.
@@ -71,8 +89,8 @@ trait ExportTrait
             return;
         }
 
-        $output = $formValues['output'] ?? 'save';
-        $output === 'open' ?
+        $action = $formValues['action'] ?? 'save';
+        $action === 'open' ?
             $this->response()->jo()->open($exportUrl, '_blank')->focus() :
             $this->response()->jo('jaxon.dbadmin')->downloadFile($exportUrl);
     }

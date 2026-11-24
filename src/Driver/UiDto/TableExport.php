@@ -7,13 +7,14 @@ use Lagdo\DbAdmin\Support\Driver\AbstractDriverProxy;
 use function array_keys;
 use function array_map;
 use function array_values;
+use function function_exists;
 use function preg_replace;
 
 class TableExport extends AbstractDriverProxy
 {
-    public function getSelectOutputValues(): array
+    public function getSelectActionValues(): array
     {
-        return $this->pageUi()->dumpOutput();
+        return $this->pageUi()->dumpAction();
     }
 
     public function getSelectFormatValues(): array
@@ -41,7 +42,7 @@ class TableExport extends AbstractDriverProxy
     private function getRowDataOptions(string $database, string $table): array
     {
         return [
-            'output' => 'save',
+            'action' => 'save',
             'format' => 'sql',
             'db_style' => ($database !== '' ? '' : 'CREATE'),
             'table_style' => 'DROP+CREATE',
@@ -62,13 +63,12 @@ class TableExport extends AbstractDriverProxy
      */
     public function getBaseOptions(string $database, string $table): array
     {
-        // From dump.inc.php
         $row = $this->getRowDataOptions($database, $table);
         $options = [
-            'output' => [
+            'action' => [
                 'label' => $this->utils()->lang('Output'),
-                'options' => $this->getSelectOutputValues(),
-                'value' => $row['output'],
+                'options' => $this->getSelectActionValues(),
+                'value' => $row['action'],
             ],
             'format' => [
                 'label' => $this->utils()->lang('Format'),
@@ -89,6 +89,9 @@ class TableExport extends AbstractDriverProxy
                 'label' => $this->utils()->lang('Data'),
                 'options' => $this->getSelectDataValues(),
                 'value' => $row['data_style'],
+            ],
+            'gzip' => [
+                'disabled' => !function_exists('gzencode'),
             ],
         ];
         if ($this->engine()->support('trigger')) {

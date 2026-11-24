@@ -26,9 +26,6 @@ class TableImport extends AbstractDriverProxy
         $contents = $this->utils()->iniBool('file_uploads') ?
             ['upload' => "SQL$gz (&lt; " . ini_get('upload_max_filesize') . 'B)'] :
             ['upload_disabled' => $this->utils()->lang('File uploads are disabled.')];
-        if (($importServerPath = $this->pageUi()->importServerPath())) {
-            $contents['path'] = $this->utils()->html($importServerPath) . $gz;
-        }
 
         return ['contents' => $contents];
     }
