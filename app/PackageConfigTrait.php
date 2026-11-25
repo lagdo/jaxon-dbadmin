@@ -105,6 +105,60 @@ trait PackageConfigTrait
     }
 
     /**
+     * @param array $storage
+     * @param Jaxon $jaxon
+     *
+     * @return void
+     */
+    private static function registerStorage(array $storage, Jaxon $jaxon): void
+    {
+        if (isset($storage['adapters'])) {
+            $adapters = $jaxon->getAppOption('storage.adapters', []);
+            $jaxon->setAppOptions([
+                ...$adapters,
+                ...$storage['adapters'],
+            ], 'storage.adapters');
+        }
+        if (isset($storage['stores'])) {
+            $stores = $jaxon->getAppOption('storage.stores', []);
+            $jaxon->setAppOptions([
+                ...$stores,
+                ...$storage['stores'],
+            ], 'storage.stores');
+        }
+        if (isset($storage['upload'])) {
+            $upload = $jaxon->getAppOption('upload', []);
+            $jaxon->setAppOptions([
+                ...$upload,
+                ...$storage['upload'],
+                'enabled' => true,
+            ], 'upload');
+        }
+    }
+
+    /**
+     * @param array $app
+     * @param string $entry
+     * @param string $option
+     * @param mixed $value
+     *
+     * @return array
+     */
+    private static function mergeOption(array $app,
+        string $entry, string $option, mixed $value): array
+    {
+        $newValue = !is_array($value) ? $value : [
+            ...($app[$entry][$option] ?? []),
+            ...$value,
+        ];
+        $app[$entry] = [
+            ...($app[$entry] ?? []),
+            $option => $newValue,
+        ];
+        return $app;
+    }
+
+    /**
      * @param array $app
      * @param string $servicesDir
      * @param Jaxon $jaxon
@@ -123,16 +177,19 @@ trait PackageConfigTrait
         if (file_exists("$servicesDir/storage.php")) {
             $storage = require "$servicesDir/storage.php";
             if (isset($storage['export'])) {
-                $app['export'] = [
-                    ...($app['export'] ?? []),
-                    'service' => $storage['export'],
-                ];
+                $app = self::mergeOption($app, 'storage', 'export', $storage['export']);
             }
             if (isset($storage['import'])) {
-                $app['import'] = [
-                    ...($app['import'] ?? []),
-                    'service' => $storage['import'],
-                ];
+                $app = self::mergeOption($app, 'storage', 'import', $storage['import']);
+            }
+            if (isset($storage['adapters'])) {
+                $app = self::mergeOption($app, 'storage', 'adapters', $storage['adapters']);
+            }
+            if (isset($storage['stores'])) {
+                $app = self::mergeOption($app, 'storage', 'stores', $storage['stores']);
+            }
+            if (isset($storage['upload'])) {
+                $app = self::mergeOption($app, 'storage', 'upload', $storage['upload']);
             }
         }
 
@@ -176,12 +233,15 @@ trait PackageConfigTrait
         $app = self::appConfig($app, "$configDir/services", $jaxon);
         $services = [
             ...self::registerAuth($app['auth'] ?? null),
-            ...self::registerExport($app['export']['service'] ?? null),
-            ...self::registerImport($app['import']['service'] ?? null),
+            ...self::registerExport($app['storage']['export'] ?? null),
+            ...self::registerImport($app['storage']['import'] ?? null),
             ...self::registerSecret($app['secret'] ?? [], $jaxon),
             ...self::registerUiBuilder($app['ui']['template'] ?? [], $jaxon),
         ];
         $jaxon->setAppOptions($services, 'container.set');
+
+        // Set the storage options.
+        self::registerStorage($app['storage'] ?? [], $jaxon);
 
         return $app;
     }
