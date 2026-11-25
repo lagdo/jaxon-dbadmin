@@ -33,6 +33,11 @@ trait ExportTrait
     abstract protected function exportSelection(): array;
 
     /**
+     * @return string
+     */
+    abstract protected function section(): string;
+
+    /**
      * @return void
      */
     protected function after(): void
@@ -81,17 +86,57 @@ trait ExportTrait
         }
 
         // Create the export status file.
-        $exportUrl = $this->statusService->initStatus($databases, $formValues);
-        if ($exportUrl === null) {
+        $status = $this->statusService->initStatus($databases, $formValues);
+        if ($status === null) {
             $this->alert()
                 ->title($this->trans()->lang('Error'))
                 ->error('Unable to create the export status file.');
             return;
         }
 
+        [$exportId, $exportUrl] = $status;
         $action = $formValues['action'] ?? 'save';
         $action === 'open' ?
             $this->response()->jo()->open($exportUrl, '_blank')->focus() :
             $this->response()->jo('jaxon.dbadmin')->downloadFile($exportUrl);
+
+        $showImportStatusFunc = $this->section() . 'ExportStatus';
+        $this->response()->jo('jaxon.dbadmin')
+            ->$showImportStatusFunc($exportId, 0, 200);
+    }
+
+    /**
+     * @param string $exportId
+     * @param int $failures
+     *
+     * @return void
+     */
+    public function showStatus(string $exportId, int $failures = 0): void
+    {
+        $showExportStatusFunc = $this->section() . 'ExportStatus';
+        $delay = 2000; // 2 seconds.
+        $export = $this->statusService->readStatus("$exportId.json");
+        if ($export === null) {
+            if ($failures++ < 5) {
+                $this->response()->jo('jaxon.dbadmin')
+                    ->$showExportStatusFunc($exportId, $failures, $delay);
+            }
+            return;
+        }
+
+        $status = $export['status'];
+        $result = $export['result'] ?? '';
+        $this->cl(StatusMenuButton::class)
+            ->set('status', $status)
+            ->set('result', $result)
+            ->render();
+        $this->cl(StatusContent::class)
+            ->set('content', $this->exportUi->exportStatus($export))
+            ->render();
+
+        if ($status === 'running') {
+            $this->response()->jo('jaxon.dbadmin')
+                ->$showExportStatusFunc($exportId, 0, $delay);
+        }
     }
 }

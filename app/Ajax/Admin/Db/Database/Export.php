@@ -19,6 +19,14 @@ class Export extends Component
         return $this->exportUi->tableIds();
     }
 
+    /**
+     * @return string
+     */
+    protected function section(): string
+    {
+        return 'database';
+    }
+
     protected function setDatabase(): void
     {
         [, $database] = $this->getCurrentDb();

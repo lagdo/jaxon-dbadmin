@@ -11,8 +11,8 @@ use Lagdo\DbAdmin\App\Ajax\Admin\Menu\Server\Command as ServerCommand;
 use Lagdo\DbAdmin\App\Ajax\Admin\Menu\Server\Databases as MenuDatabases;
 use Lagdo\DbAdmin\App\Ajax\Admin\Page\AppTabMenu;
 use Lagdo\DbAdmin\App\Ajax\Admin\Page\Content;
-use Lagdo\DbAdmin\App\Ajax\Admin\Db\Command\ImportMenuButton;
-use Lagdo\DbAdmin\App\Ajax\Admin\Db\Command\ImportStatus;
+use Lagdo\DbAdmin\App\Ajax\Admin\Db\Command\StatusContent;
+use Lagdo\DbAdmin\App\Ajax\Admin\Db\Command\StatusMenuButton;
 use Lagdo\DbAdmin\App\Ui\Tab\Tab;
 use Lagdo\DbAdmin\Support\Translator;
 use Lagdo\UiBuilder\BuilderInterface;
@@ -33,8 +33,10 @@ class AdminUiBuilder
      * @param Tab $tab
      */
     public function __construct(private Translator $trans,
-        private BuilderInterface $ui, private Tab $tab)
-    {}
+        BuilderInterface $ui, private Tab $tab)
+    {
+        $this->ui = $ui;
+    }
 
     /**
      * @return Tab
@@ -214,11 +216,11 @@ class AdminUiBuilder
                         $this->ui->dropdown(
                             $this->ui->dropdownButton(
                                 $this->ui->span(
-                                    cl(ImportMenuButton::class)->html()
-                                )->jxnBind(rq(ImportMenuButton::class))
+                                    cl(StatusMenuButton::class)->html()
+                                )->jxnBind(rq(StatusMenuButton::class))
                             )->primary(),
                             $this->ui->dropdownMenu()
-                                ->jxnBind(rq(ImportStatus::class))
+                                ->jxnBind(rq(StatusContent::class))
                                 ->setStyle('width: 400px;')
                         )->right()
                     )->setStyle('margin-left: 2px;')

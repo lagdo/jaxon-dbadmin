@@ -18,6 +18,14 @@ class Export extends Component
     }
 
     /**
+     * @return string
+     */
+    protected function section(): string
+    {
+        return 'server';
+    }
+
+    /**
      * @inheritDoc
      */
     protected function before(): void

@@ -95,10 +95,10 @@ class StatusService
      */
     public function initStatus(array $fileOptions, array $inputs): array|null
     {
-        $filename = $this->nameService->randomName();
-        $fileOptions['log'] = "{$filename}_" .
+        $importId = $this->nameService->randomName();
+        $fileOptions['log'] = "{$importId}_" .
             pathinfo($fileOptions['path'], PATHINFO_FILENAME) . '.log';
-        $jsonFilename = "$filename.json";
+        $jsonFilename = "$importId.json";
         $saved = $this->saveStatus($jsonFilename, [
             'status' => 'starting',
             'file' => $fileOptions,
@@ -108,7 +108,7 @@ class StatusService
             'count' => $this->count(),
         ]);
         // Return the link to the exported file.
-        return !$saved ? null : [$filename, $this->storage->url($jsonFilename)];
+        return !$saved ? null : [$importId, $this->storage->url($jsonFilename)];
     }
 
     /**

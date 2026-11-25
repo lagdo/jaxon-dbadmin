@@ -7,7 +7,7 @@ use Jaxon\App\ComponentDataTrait;
 use Jaxon\Attributes\Attribute\Exclude;
 
 #[Exclude]
-class ImportMenuButton extends Component
+class StatusMenuButton extends Component
 {
     use ComponentDataTrait;
 
@@ -30,9 +30,8 @@ class ImportMenuButton extends Component
      */
     public function html(): string
     {
-        $import = $this->get('import', []);
-        $status = $import['status'] ?? '';
-        $result = $import['result'] ?? '';
+        $status = $this->get('status', '');
+        $result = $this->get('result', '');
         $success = $status === 'completed' && $result === 'success';
         $failure = $status === 'completed' && $result === 'failure';
 

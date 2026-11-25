@@ -113,9 +113,9 @@ class StatusService
      * @param array $databases
      * @param array $inputs
      *
-     * @return string|null
+     * @return array|null
      */
-    public function initStatus(array $databases, array $inputs): string|null
+    public function initStatus(array $databases, array $inputs): array|null
     {
         $extensions = [
             'sql' => 'sql',
@@ -126,11 +126,11 @@ class StatusService
         $format = $inputs['format'] ?? 'sql';
         $extension = $extensions[$format] ?? $extensions['sql'];
 
-        $jsonFilename = $this->nameService->randomName();
+        $exportId = $this->nameService->randomName();
         if (($filename = $inputs['filename']) === '') {
-            $filename = $jsonFilename;
+            $filename = $exportId;
         }
-        $jsonFilename = "$jsonFilename.json";
+        $jsonFilename = "$exportId.json";
         $saved = $this->saveStatus($jsonFilename, [
             'status' => 'starting',
             'file' => [
@@ -144,6 +144,6 @@ class StatusService
             'count' => ['total' => 0],
         ]);
         // Return the link to the exported file.
-        return !$saved ? null : $this->storage->url($jsonFilename);
+        return !$saved ? null : [$exportId, $this->storage->url($jsonFilename)];
     }
 }

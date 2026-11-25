@@ -9,7 +9,9 @@ use Jaxon\Plugin\CssCodeGeneratorInterface;
 use Jaxon\Plugin\JsCode;
 use Jaxon\Plugin\JsCodeGeneratorInterface;
 use Lagdo\DbAdmin\App\Ajax\Admin\AppFunc;
+use Lagdo\DbAdmin\App\Ajax\Admin\Db\Database\Export as DatabaseExport;
 use Lagdo\DbAdmin\App\Ajax\Admin\Db\Database\Import as DatabaseImport;
+use Lagdo\DbAdmin\App\Ajax\Admin\Db\Server\Export as ServerExport;
 use Lagdo\DbAdmin\App\Ajax\Admin\Db\Server\Import as ServerImport;
 use Lagdo\DbAdmin\Support\Provider\Config\SecretConfigProvider;
 use Lagdo\DbAdmin\Support\Provider\Config\ServerConfigProvider;
@@ -134,15 +136,15 @@ class DbAdminPackage extends AbstractPackage implements CssCodeGeneratorInterfac
     }
 
     /**
-     * @param string $section
+     * @param string $className
      *
      * @return string
      */
-    private function updateImportStatus(string $className): string
+    private function showStatus(string $className): string
     {
         // Replace quoted placeholders with js vars.
         $call = str_replace(['"__dump__"', '"__failures__"'], ['dump', ' failures'],
-            (string)rq($className)->updateStatus('__dump__', '__failures__'));
+            (string)rq($className)->showStatus('__dump__', '__failures__'));
         return " = (dump, failures, delay) => setTimeout(() => $call, delay)";
     }
 
@@ -156,14 +158,20 @@ class DbAdminPackage extends AbstractPackage implements CssCodeGeneratorInterfac
     public function getReadyScript(): string
     {
         $noCursor = [[
-            'func' => rq(ServerImport::class)->_class() . '.updateStatus',
+            'func' => rq(ServerExport::class)->_class() . '.showStatus',
         ], [
-            'func' => rq(DatabaseImport::class)->_class() . '.updateStatus',
+            'func' => rq(DatabaseExport::class)->_class() . '.showStatus',
+        ], [
+            'func' => rq(ServerImport::class)->_class() . '.showStatus',
+        ], [
+            'func' => rq(DatabaseImport::class)->_class() . '.showStatus',
         ]];
         return '{
     (function(self) {
-      self.serverImportStatus' . $this->updateImportStatus(ServerImport::class) . ';
-      self.databaseImportStatus' . $this->updateImportStatus(DatabaseImport::class) . ';
+      self.serverExportStatus' . $this->showStatus(ServerExport::class) . ';
+      self.databaseExportStatus' . $this->showStatus(DatabaseExport::class) . ';
+      self.serverImportStatus' . $this->showStatus(ServerImport::class) . ';
+      self.databaseImportStatus' . $this->showStatus(DatabaseImport::class) . ';
       self.noCursor = ' . json_encode($noCursor) . ';
     })(jaxon.dbadmin);
 

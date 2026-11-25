@@ -8,6 +8,7 @@ use Lagdo\DbAdmin\Support\Service\Admin\AuditDatabase;
 use Lagdo\DbAdmin\Support\Service\Storage\StatusServiceMixin;
 use Lagdo\Facades\Logger;
 use Closure;
+use Exception;
 use Generator;
 
 use function deflate_add;
@@ -314,15 +315,19 @@ class ExportService
         // Update the status
         $this->started($options);
 
-        $this->driver->selectDatabase($options->server, $options->database, $options->schema);
-        $results = $this->driver->exportDatabases($options->databases, $options->inputs);
-        if (!is_string($results)) {
-            if ($options->inputs['gzip']) {
-                $results = $this->compress($results);
+        try {
+            $this->driver->selectDatabase($options->server, $options->database, $options->schema);
+            $results = $this->driver->exportDatabases($options->databases, $options->inputs);
+            if (!is_string($results)) {
+                if ($options->inputs['gzip']) {
+                    $results = $this->compress($results);
+                }
+                return $options->storage === null ?
+                    $this->sendToBrowser($results, $options) :
+                    $this->saveInStorage($results, $options);
             }
-            return $options->storage === null ?
-                $this->sendToBrowser($results, $options) :
-                $this->saveInStorage($results, $options);
+        } catch (Exception $e) {
+            $results = $e->getMessage();
         }
 
         // Update the status

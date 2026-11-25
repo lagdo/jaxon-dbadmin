@@ -337,6 +337,8 @@ class ImportUiBuilder
                 $this->ui->html('<br/>'),
                 $this->ui->when($status === 'preparing', fn() =>
                     $this->ui->list(
+                        $this->ui->span("Total duration: {$totalDuration}. Query execution: -."),
+                        $this->ui->html('<br/>'),
                         $this->ui->span("Status: {$status}. ")
                             ->setStyle('vertical-align: top;'),
                         $this->ui->progress()

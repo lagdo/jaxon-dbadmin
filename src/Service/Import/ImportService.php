@@ -11,6 +11,7 @@ use Lagdo\DbAdmin\Support\Service\Storage\StatusServiceMixin;
 use Lagdo\DbAdmin\Support\Service\Storage\StorageMixin;
 use Lagdo\Facades\Logger;
 use Closure;
+use Exception;
 use Generator;
 
 use function fclose;
@@ -76,11 +77,11 @@ class ImportService
 
         $status = $import['status'];
         $inputs = $import['inputs'];
-        $batchSize = $inputs['batch_size'] ?? 100;
+        $file = $import['file'];
 
-        return new ImportOptions($inputs, $jsonFilename, $contentType,
-            $contentDisposition, $server, $database, $schema, $status,
-            $timeLimit, $batchSize, $queriesThreshold, $durationThreshold);
+        return new ImportOptions($file, $inputs, $jsonFilename,
+            $contentType, $contentDisposition, $server, $database, $schema,
+            $status, $timeLimit, $queriesThreshold, $durationThreshold);
     }
 
     /**
@@ -237,15 +238,15 @@ class ImportService
         $this->starting($options);
         yield $this->logMessage('[info] Starting import...');
 
-        $storage = $this->makeStorage($options->inputs['file']);
-        $filepath = $options->inputs['file']['path'];
+        $storage = $this->makeStorage($options->file);
+        $filepath = $options->file['path'];
 
         $queryOptions = new QueryOptions(
             $options->inputs['error_stops'],
             $options->inputs['only_errors']
         );
-        $queryOptions->batchSize = $options->batchSize;
-        $queryOptions->inBatch = $options->batchSize !== 1;
+        $queryOptions->batchSize = $options->inputs['batch_size'] ?? 100;
+        $queryOptions->inBatch = $queryOptions->batchSize !== 1;
 
         $queryOptions->fileHandle = null;
         $queries = $this->driver->prepareImport($storage, $filepath, $queryOptions);
@@ -300,26 +301,40 @@ class ImportService
 
         $queries = 0;
         $duration = 0;
-        $result = null;
-        foreach ($results as $_) {
-            // The executeImport() function actually returns a generator.
-            // But the yielded values are instances of QueryResultDto.
-            /** @var QueryResultDto */
-            $result = $_;
-            if ($this->thresholdReached($result, $options, $queries, $duration)) {
-                $queries = $result->queries;
-                $duration = $result->duration;
+        $result = false;
+        try {
+            foreach ($results as $_) {
+                // The executeImport() function actually returns a generator.
+                // But the yielded values are instances of QueryResultDto.
+                /** @var QueryResultDto */
+                $result = $_;
+                if ($this->thresholdReached($result, $options, $queries, $duration)) {
+                    $queries = $result->queries;
+                    $duration = $result->duration;
+                    // Update the status
+                    $this->executed($options, $result);
+                    yield $this->logStatus($result, $total);
+                }
+            }
+
+            if ($result !== false && $queries < $result->queries) {
                 // Update the status
                 $this->executed($options, $result);
                 yield $this->logStatus($result, $total);
             }
+        } catch (Exception $e) {
+            $result = null;
+            Logger::error($e->getMessage());
         }
-        $this->closeFile($queryOptions);
+        finally {
+            $this->closeFile($queryOptions);
+        }
 
-        if ($result !== null && $queries < $result->queries) {
+        if ($result === null) {
             // Update the status
-            $this->executed($options, $result);
-            yield $this->logStatus($result, $total);
+            $this->failed($options);
+            yield $this->logMessage("[error] An exception occured.");
+            return;
         }
 
         // Update the status

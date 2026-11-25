@@ -11,9 +11,12 @@ use Lagdo\HtmlBuilder\HtmlComponent;
 use Lagdo\UiBuilder\BuilderInterface;
 use stdClass;
 
+use function intdiv;
 use function array_map;
 use function Jaxon\pm;
 use function Jaxon\rq;
+use function number_format;
+use function sprintf;
 
 class ExportUiBuilder
 {
@@ -579,6 +582,81 @@ class ExportUiBuilder
     {
         return $this->ui->build(
             $this->ui->each($dumps, fn(string $label) => $this->ui->div($label))
+        );
+    }
+
+    /**
+     * @param int $duration
+     *
+     * @return string
+     */
+    private function formatDuration(int $duration): string
+    {
+        $milliseconds = $duration % 1000;
+        $seconds = intdiv($duration, 1000);
+        if ($seconds < 60) {
+            return sprintf('%02d.%03d', $seconds, $milliseconds);
+        }
+
+        $minutes = intdiv($seconds, 60);
+        $seconds %= 60;
+        if ($minutes < 60) {
+            return sprintf('%02d:%02d.%03d', $minutes, $seconds, $milliseconds);
+        }
+
+        $hours = intdiv($minutes, 60);
+        $minutes %= 60;
+        return sprintf('%02d:%02d:%02d.%03d', $hours, $minutes, $seconds, $milliseconds);
+    }
+
+    /**
+     * @param int $size
+     *
+     * @return string
+     */
+    private function formatSize(int $size): string
+    {
+        return match(true) {
+            $size >= 1 << 30 => number_format($size / (1 << 30), 2) . 'GB',
+            $size >= 1 << 20 => number_format($size / (1 << 20), 2) . 'MB',
+            $size >= 1 << 10 => number_format($size / (1 << 10), 2) . 'KB',
+            default => number_format($size) . ' bytes',
+        };
+    }
+
+    /**
+     * @param array $export
+     *
+     * @return string
+     */
+    public function exportStatus(array $export): string
+    {
+        $filename = $export['file']['name'];
+        $status = $export['status'];
+        $result = $export['result'] ?? '(undefined)';
+        $volume = $this->formatSize($export['count']['volume'] ?? 0);
+        $duration = $this->formatDuration($export['duration']['total']);
+
+        return $this->ui->build(
+            $this->ui->div(
+                $this->ui->span("File: {$filename}."),
+                $this->ui->html('<br/>'),
+                $this->ui->span("Started at: {$export['date']['create']}."),
+                $this->ui->html('<br/>'),
+                $this->ui->span("Total duration: {$duration}. Volume: {$volume}"),
+                $this->ui->html('<br/>'),
+                $this->ui->when($status !== 'completed', fn() =>
+                    $this->ui->list(
+                        $this->ui->span("Status: {$status}. ")
+                            ->setStyle('vertical-align: top;'),
+                        $this->ui->progress()
+                            ->setStyle('margin-left: 20px; height: 22px;')
+                    )
+                ),
+                $this->ui->when($status === 'completed', fn() =>
+                    $this->ui->html("Status: {$status}. Result: {$result}.")
+                )
+            )->setStyle('padding: 10px;')
         );
     }
 }

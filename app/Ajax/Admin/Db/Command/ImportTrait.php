@@ -88,12 +88,12 @@ trait ImportTrait
             return;
         }
 
-        [$json, $importUrl] = $status;
+        [$importId, $importUrl] = $status;
         $this->response()->jo('jaxon.dbadmin')->downloadFile($importUrl);
 
-        $updateImportStatusFunc = $this->section() . 'ImportStatus';
+        $showImportStatusFunc = $this->section() . 'ImportStatus';
         $this->response()->jo('jaxon.dbadmin')
-            ->$updateImportStatusFunc($json, 0, 200);
+            ->$showImportStatusFunc($importId, 0, 200);
     }
 
     /**
@@ -168,30 +168,32 @@ trait ImportTrait
      *
      * @return void
      */
-    public function updateStatus(string $importId, int $failures = 0): void
+    public function showStatus(string $importId, int $failures = 0): void
     {
-        $updateImportStatusFunc = $this->section() . 'ImportStatus';
+        $showImportStatusFunc = $this->section() . 'ImportStatus';
         $delay = 2000; // 2 seconds.
         $import = $this->statusService->readStatus("$importId.json");
         if ($import === null) {
             if ($failures++ < 5) {
                 $this->response()->jo('jaxon.dbadmin')
-                    ->$updateImportStatusFunc($importId, $failures, $delay);
+                    ->$showImportStatusFunc($importId, $failures, $delay);
             }
             return;
         }
 
-        $this->cl(ImportStatus::class)
-            ->set('import', $import)
+        $status = $import['status'];
+        $result = $import['result'] ?? '';
+        $this->cl(StatusMenuButton::class)
+            ->set('status', $status)
+            ->set('result', $result)
             ->render();
-        $this->cl(ImportMenuButton::class)
-            ->set('import', $import)
+        $this->cl(StatusContent::class)
+            ->set('content', $this->importUi->importStatus($import))
             ->render();
 
-        $status = $import['status'];
         if ($status === 'preparing' || $status === 'running') {
             $this->response()->jo('jaxon.dbadmin')
-                ->$updateImportStatusFunc($importId, 0, $delay);
+                ->$showImportStatusFunc($importId, 0, $delay);
         }
     }
 }
