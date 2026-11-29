@@ -4,6 +4,7 @@ namespace Lagdo\DbAdmin\Support\Driver\Proxy;
 
 use Lagdo\DbAdmin\Support\Driver\AbstractDriverProxy;
 use Lagdo\DbAdmin\Support\Driver\UiDto\DataDump;
+use Lagdo\DbAdmin\Support\Driver\UiDto\ExportContext;
 use Lagdo\DbAdmin\Support\Driver\UiDto\TableExport;
 use Lagdo\DbAdmin\Driver\Sql\Connection\QueryResultInterface;
 use Lagdo\DbAdmin\Driver\Sql\Dto\ColumnDto;
@@ -11,7 +12,7 @@ use Lagdo\DbAdmin\Driver\Sql\Dto\ColumnType;
 use Lagdo\DbAdmin\Driver\Sql\Dto\RoutineDto;
 use Lagdo\DbAdmin\Driver\Sql\Dto\RoutineInfoDto;
 use Lagdo\DbAdmin\Driver\Sql\Dto\TableDto;
-use Lagdo\DbAdmin\Driver\Sql\Dto\UserTypeDto;
+use Lagdo\Facades\Logger;
 use Exception;
 use Generator;
 
@@ -39,37 +40,11 @@ class ExportProxy extends AbstractDriverProxy
     private $version = '0.38.3';
 
     /**
-     * The dump options
-     *
-     * @var array
-     */
-    private array $options;
-
-    /**
-     * @var string
-     */
-    private string $timestamp;
-
-    /**
-     * @var bool|null
-     */
-    private bool|null $toSql = null;
-
-    /**
      * @return TableExport
      */
     private function export(): TableExport
     {
         return new TableExport($this);
-    }
-
-    /**
-     * @return bool
-     */
-    private function toSql(): bool
-    {
-        // Export to SQL format.
-        return $this->toSql ??= preg_match('~sql~', $this->options['format']) === 1;
     }
 
     /**
@@ -86,20 +61,19 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
-     * Print CSV row
-     *
+     * @param ExportContext $context
      * @param array  $row
      *
      * @return Generator
      */
-    private function dumpCsv(array $row): Generator
+    private function dumpCsv(ExportContext $context, array $row): Generator
     {
         foreach ($row as $key => $val) {
             if (preg_match('~["\n,;\t]|^0|\.\d*0$~', $val ?? '') || $val === '') {
                 $row[$key] = '"' . str_replace('"', '""', $val) . '"';
             }
         }
-        $separator = match($this->options['format']) {
+        $separator = match($context->exportOption('format')) {
             'csv' => ',',
             'tsv' => "\t",
             default => ';',
@@ -130,26 +104,15 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
-     * @param string $table
-     *
-     * @return Generator
-     */
-    private function dumpTruncateQuery(string $table): Generator
-    {
-        if ($this->options['format'] === 'sql' &&
-            $this->options['data_style'] === 'TRUNCATE+INSERT') {
-            yield $this->nl($this->statement()->getTruncateTableQuery($table) . ";", 2);
-        }
-    }
-
-    /**
+     * @param ExportContext $context
      * @param DataDump $dump
      * @param array $row
      * @param QueryResultInterface $result
      *
      * @return array
      */
-    private function getColumnNames(DataDump $dump, array $row, QueryResultInterface $result): array
+    private function getColumnNames(ExportContext $context, DataDump $dump,
+        array $row, QueryResultInterface $result): array
     {
         // For each entry in the row, fetch a column and get the name.
         // Important: the values in the row are actually not used.
@@ -158,13 +121,14 @@ class ExportProxy extends AbstractDriverProxy
             $name = $this->statement()->escapeId($name);
             return "$name = VALUES($name)";
         }, $names);
-        $dump->suffix = $this->options['data_style'] !== 'INSERT+UPDATE' ? ';' :
+        $dump->suffix = $context->exportOption('data_style') !== 'INSERT+UPDATE' ? ';' :
             "\nON DUPLICATE KEY UPDATE " . implode(', ', $values) . ';';
 
         return $names;
     }
 
     /**
+     * @param ExportContext $context
      * @param DataDump $dump
      * @param array $columns
      * @param array $row
@@ -172,20 +136,22 @@ class ExportProxy extends AbstractDriverProxy
      *
      * @return Generator
      */
-    private function dumpRow(DataDump $dump, array $columns, array $row, array $columnNames): Generator
+    private function dumpRow(ExportContext $context, DataDump $dump,
+        array $columns, array $row, array $columnNames): Generator
     {
-        if ($this->options['format'] !== 'sql') {
-            if ($this->options['data_style'] === 'table') {
-                yield from $this->dumpCsv($columnNames);
-                $this->options['data_style'] = 'INSERT';
+        if ($context->exportOption('format') !== 'sql') {
+            if ($context->exportOption('data_style') === 'table') {
+                yield from $this->dumpCsv($context, $columnNames);
+                $context->setExportOption('data_style', 'INSERT');
             }
-            yield from $this->dumpCsv($row);
+            yield from $this->dumpCsv($context, $row);
             return;
         }
 
         if ($dump->insert === '') {
             $tableName = $this->statement()->escapeTableName($dump->table);
-            $columnNames = implode(', ', array_map($this->statement()->escapeId(...), $columnNames));
+            $escape = $this->statement()->escapeId(...);
+            $columnNames = implode(', ', array_map($escape, $columnNames));
             $dump->insert = "INSERT INTO $tableName ($columnNames) VALUES";
         }
         foreach ($row as $columnName => $value) {
@@ -200,47 +166,50 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
+     * @param ExportContext $context
      * @param DataDump $dump
      * @param QueryResultInterface $result
      *
      * @return Generator
      */
-    private function dumpRows(DataDump $dump, QueryResultInterface $result): Generator
+    private function dumpRows(ExportContext $context, DataDump $dump,
+        QueryResultInterface $result): Generator
     {
-        $columns = $this->options['format'] !== 'sql' ?
+        $columns = $context->exportOption('format') !== 'sql' ?
             [] : $this->engine()->columns($dump->table);
         $columnNames = null;
         $fetchStatement = $dump->table !== '' ?
-            fn(QueryResultInterface $result) => $result->fetchAssoc() :
-            fn(QueryResultInterface $result) => $result->fetchRow();
+            static fn(QueryResultInterface $result) => $result->fetchAssoc() :
+            static fn(QueryResultInterface $result) => $result->fetchRow();
         while ($row = $fetchStatement($result)) {
-            $columnNames ??= $this->getColumnNames($dump, $row, $result);
-            yield from $this->dumpRow($dump, $columns, $row, $columnNames);
+            $columnNames ??= $this->getColumnNames($context, $dump, $row, $result);
+            yield from $this->dumpRow($context, $dump, $columns, $row, $columnNames);
         }
         if (count($dump->dataRows) > 0) {
             yield $this->nl($dump->makeQuery());
         }
     }
 
-    /** Export table data
-     *
+    /**
+     * @param ExportContext $context
      * @param string $table
      *
      * @return Generator
      */
-    private function dumpTableData(string $table): Generator
+    private function dumpTableData(ExportContext $context, string $table): Generator
     {
-        if (!$this->options['data_style']) {
+        if (!$context->exportOption('data_style')) {
             return;
         }
 
         $columns = $this->engine()->columns($table);
         $columns = $this->statement()->convertColumns(array_keys($columns), $columns);
         $query = "SELECT *$columns FROM " . $this->statement()->escapeTableName($table);
-        // 1 - MYSQLI_USE_RESULT //! enum and set as numbers
-        $result = $this->engine()->executeQuery($query);
+
+        // Use a separate connection to fetch data.
+        $result = $context->connection->executeQuery($query, true);
         if ($result->hasError()) {
-            if ($this->options['format'] === 'sql') {
+            if ($context->exportOption('format') === 'sql') {
                 $comment = str_replace("\n", ' ', $this->engine()->error());
                 yield $this->nl("-- $comment" , 2);
             }
@@ -251,21 +220,25 @@ class ExportProxy extends AbstractDriverProxy
         $separator = $maxRowSize > 0 ? "\n" : ' ';
         $dump = new DataDump($table, $maxRowSize, $separator);
 
-        yield from $this->dumpTruncateQuery($table);
-        yield from $this->dumpRows($dump, $result);
+        if ($context->exportOption('format') === 'sql' &&
+            $context->exportOption('data_style') === 'TRUNCATE+INSERT') {
+            yield $this->nl($this->statement()->getTruncateTableQuery($table) . ";", 2);
+        }
+        yield from $this->dumpRows($context, $dump, $result);
     }
 
     /**
      * @param string $table
      * @param string $style
-     * @param int $tableType
+     * @param int    $tableType
+     * @param bool   $autoIncrement
      *
      * @return string
      */
-    private function getCreateQuery(string $table, string $style, int $tableType): string
+    private function getCreateQuery(string $table, string $style,
+        int $tableType, bool $autoIncrement): string
     {
         if ($tableType !== 2) {
-            $autoIncrement = (bool)$this->options['auto_increment'];
             return $this->statement()->getExportTableQueries($table, $autoIncrement, $style);
         }
 
@@ -284,12 +257,14 @@ class ExportProxy extends AbstractDriverProxy
      * @param string $table
      * @param string $style
      * @param int    $tableType       0 table, 1 view, 2 temporary view table
+     * @param bool   $autoIncrement
      *
      * @return Generator
      */
-    private function addCreateQuery(string $table, string $style, int $tableType): Generator
+    private function addCreateQuery(string $table, string $style,
+        int $tableType, bool $autoIncrement): Generator
     {
-        $query = $this->getCreateQuery($table, $style, $tableType);
+        $query = $this->getCreateQuery($table, $style, $tableType, $autoIncrement);
         if (!$query) {
             return;
         }
@@ -311,20 +286,21 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
-     * Export table structure
-     *
+     * @param ExportContext $context
      * @param string $table
      * @param string $style
      * @param int    $tableType       0 table, 1 view, 2 temporary view table
      *
      * @return Generator
      */
-    private function dumpCreateTableOrView(string $table, string $style, int $tableType = 0): Generator
+    private function dumpCreateTableOrView(ExportContext $context, string $table,
+        string $style, int $tableType = 0): Generator
     {
-        if ($this->options['format'] !== 'sql') {
+        if ($context->exportOption('format') !== 'sql') {
             yield "\xef\xbb\xbf"; // UTF-8 byte order mark
             if ($style) {
-                yield from $this->dumpCsv(array_keys($this->engine()->columns($table)));
+                $columns = array_keys($this->engine()->columns($table));
+                yield from $this->dumpCsv($context, $columns);
             }
             return;
         }
@@ -332,7 +308,8 @@ class ExportProxy extends AbstractDriverProxy
             return;
         }
 
-        yield from $this->addCreateQuery($table, $style, $tableType);
+        $autoIncrement = (bool)$context->exportOption('auto_increment');
+        yield from $this->addCreateQuery($table, $style, $tableType, $autoIncrement);
     }
 
     /**
@@ -348,35 +325,36 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
+     * @param ExportContext $context
      * @param TableDto $status
-     * @param array $options
      *
      * @return Generator
      */
-    private function dumpTable(TableDto $status, array $options): Generator
+    private function dumpTable(ExportContext $context, TableDto $status): Generator
     {
+        $options = $context->tableOptions($status);
         $dumpTable = $options['table'];
-        $style = $dumpTable ? $this->options['table_style'] : '';
+        $style = $dumpTable ? $context->exportOption('table_style') : '';
         $tableType = $this->engine()->isView($status) ? 2 : 0;
-        yield from $this->dumpCreateTableOrView($status->name, $style, $tableType);
+        yield from $this->dumpCreateTableOrView($context, $status->name, $style, $tableType);
 
         $dumpData = $options['data'];
         if ($dumpData) {
-            yield from $this->dumpTableData($status->name);
+            yield from $this->dumpTableData($context, $status->name);
         }
-        if ($this->toSql() && $this->options['triggers'] && $dumpTable) {
+        if ($context->toSql && $context->exportOption('triggers') && $dumpTable) {
             yield from $this->dumpTableTriggers($status->name);
         }
     }
 
     /**
-     * @param array<TableDto> $tableStatuses
+     * @param array<TableDto> $tables
      *
      * @return Generator
      */
-    private function dumpForeignKeys(array $tableStatuses): Generator
+    private function dumpForeignKeys(array $tables): Generator
     {
-        $tables = array_filter($tableStatuses, $this->engine()->isTable(...));
+        $tables = array_filter($tables, $this->engine()->isTable(...));
         foreach ($tables as $status) {
             $queries = $this->statement()->getForeignKeyQueries($status);
             foreach ($queries as $query) {
@@ -389,39 +367,37 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
-     * @param array<TableDto> $tableStatuses
-     * @param array $tableOptions
+     * @param ExportContext $context
      *
      * @return Generator
      */
-    private function dumpTables(array $tableStatuses, array $tableOptions): Generator
+    private function dumpTables(ExportContext $context): Generator
     {
-        foreach ($tableStatuses as $status) {
-            if ($this->toSql()) {
+        foreach ($context->tables() as $table) {
+            if ($context->toSql) {
                 yield "\n";
             }
-            $options = $tableOptions[$status->name] ?? $tableOptions['*'];
-            yield from $this->dumpTable($status, $options);
+            yield from $this->dumpTable($context, $table);
         }
 
-        if ($this->engine()->pgsql() && $this->toSql()) {
+        if ($this->engine()->pgsql() && $context->toSql) {
             // Add FKs after creating tables (except in MySQL which uses SET FOREIGN_KEY_CHECKS=0)
             yield "\n";
-            yield from $this->dumpForeignKeys($tableStatuses);
+            yield from $this->dumpForeignKeys($context->tables());
         }
     }
 
     /**
-     * @param array $tableStatuses
+     * @param ExportContext $context
      *
      * @return Generator
      */
-    private function dumpViews(array $tableStatuses): Generator
+    private function dumpViews(ExportContext $context): Generator
     {
-        $views = array_filter($tableStatuses, $this->engine()->isView(...));
+        $views = array_filter($context->tables(), $this->engine()->isView(...));
         foreach ($views as $view) {
-            $style = $this->options['table_style'];
-            yield from $this->dumpCreateTableOrView($view->name, $style, 1);
+            $style = $context->exportOption('table_style');
+            yield from $this->dumpCreateTableOrView($context, $view->name, $style, 1);
         }
     }
 
@@ -463,13 +439,42 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
+     * @param ExportContext $context
+     *
+     * @return Generator
+     */
+    private function dumpTypes(ExportContext $context): Generator
+    {
+        $types = $context->types();
+        if (count($types) === 0) {
+            return;
+        }
+
+        $style = $context->databaseStyle();
+        foreach ($types as $type) {
+            yield "\n"; // Empty line
+            if (count($type->enums) === 0) {
+                //! https://github.com/postgres/postgres/blob/REL_17_4/src/bin/pg_dump/pg_dump.c#L10846
+                yield $this->nl("-- Could not export type {$type->name}");
+                continue;
+            }
+
+            $typeName = $this->statement()->escapeId($type->name);
+            if ($style !== 'DROP+CREATE') {
+                yield $this->nl("DROP TYPE IF EXISTS $typeName;;");
+            }
+            $enums = implode("', '", $type->enums);
+            yield $this->nl("CREATE TYPE $typeName AS ENUM ('$enums');");
+        }
+    }
+
+    /**
      * @param array<ColumnType> $params
      *
      * @return string
      */
     private function getRoutineParams(array $params): string
     {
-        // From dump.inc.php create_routine()
         $params = array_filter($params, fn($param) => $param->name !== '');
         ksort($params); // enforce params order
         $regex = "~^(" . $this->engine()->inout() . ")\$~";
@@ -492,7 +497,6 @@ class ExportProxy extends AbstractDriverProxy
      */
     private function getRoutineQuery(RoutineDto $routine, RoutineInfoDto $routineInfo): string
     {
-        // From dump.inc.php create_routine()
         $routineName = $this->statement()->escapeId(trim($routine->name));
         $routineParams = $this->getRoutineParams($routineInfo->params);
         $routineReturns = $routine->type !== 'FUNCTION' ? '' :
@@ -507,43 +511,18 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
-     * Dump types in the connected database
-     *
-     * @param array<UserTypeDto> $types
+     * @param ExportContext $context
      *
      * @return Generator
      */
-    private function dumpTypes(array $types): Generator
+    private function dumpRoutines(ExportContext $context): Generator
     {
-        $style = $this->options['db_style'];
-        foreach ($types as $type) {
-            yield "\n"; // Empty line
-            if (count($type->enums) === 0) {
-                //! https://github.com/postgres/postgres/blob/REL_17_4/src/bin/pg_dump/pg_dump.c#L10846
-                yield $this->nl("-- Could not export type {$type->name}");
-                continue;
-            }
-
-            $typeName = $this->statement()->escapeId($type->name);
-            if ($style !== 'DROP+CREATE') {
-                yield $this->nl("DROP TYPE IF EXISTS $typeName;;");
-            }
-            $enums = implode("', '", $type->enums);
-            yield $this->nl("CREATE TYPE $typeName AS ENUM ('$enums');");
+        $routines = $context->routines();
+        if (count($routines) === 0) {
+            return;
         }
-    }
 
-    /**
-     * Dump routines in the connected database
-     *
-     * @param array<RoutineDto> $routines
-     *
-     * @return Generator
-     */
-    private function dumpRoutines(array $routines): Generator
-    {
-        // From dump.inc.php
-        $style = $this->options['db_style'];
+        $style = $context->databaseStyle();
         foreach ($routines as $routine) {
             $routineName = $this->statement()->escapeId(trim($routine->name));
             $routineInfo = $this->engine()->routine($routine->specificName, $routine->type);
@@ -563,16 +542,18 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
-     * Dump events in the connected database
-     *
-     * @param array<array<string, string>> $events
+     * @param ExportContext $context
      *
      * @return Generator
      */
-    private function dumpEvents(array $events): Generator
+    private function dumpEvents(ExportContext $context): Generator
     {
-        // From dump.inc.php
-        $style = $this->options['db_style'];
+        $events = $context->events();
+        if (count($events) === 0) {
+            return;
+        }
+
+        $style = $context->databaseStyle();
         foreach ($events as $row) {
             $eventName = $this->statement()->escapeId($row['Name']);
             $sql = "SHOW CREATE EVENT $eventName";
@@ -588,148 +569,146 @@ class ExportProxy extends AbstractDriverProxy
     }
 
     /**
-     * @param string $database
-     * @param array $tableOptions
+     * @param ExportContext $context
      *
      * @return Generator
      */
-    private function dumpDatabase(string $database, array $tableOptions): Generator
+    private function dumpSqlExportHeader(ExportContext $context): Generator
     {
-        if ($this->toSql()) {
-            $style = $this->options['db_style'] ?? '';
-            if ($style !== '') {
-                yield $this->nl($this->statement()->getUseDatabaseQuery($database, $style));
-            }
-
-            $types = $this->options['types'] ? $this->engine()->userTypes(true) : [];
-            $typeCount = count($types);
-            $routines = $this->options['routines'] ? $this->engine()->routines() : [];
-            $routineCount = count($routines);
-            $events = $this->options['events'] ? $this->engine()->rows('SHOW EVENTS') : [];
-            $eventCount = count($events);
-            $totalCount = $typeCount + $routineCount + $eventCount;
-
-            // MySQL requires to change the delimiter
-            $changeDelimiter = $this->engine()->sql() &&
-                ($typeCount + $routineCount + $eventCount) > 0;
-            if ($changeDelimiter) {
-                yield "\nDELIMITER ;;\n";
-            }
-
-            if ($typeCount > 0) {
-                yield from $this->dumpTypes($types);
-            }
-            if ($routineCount > 0) {
-                yield from $this->dumpRoutines($routines);
-            }
-            if ($eventCount > 0) {
-                yield from $this->dumpEvents($events);
-            }
-
-            // MySQL requires to change the delimiter
-            if ($changeDelimiter) {
-                yield "\nDELIMITER ;\n";
-            }
-        }
-
-        if (!$this->options['table_style'] && !$this->options['data_style']) {
-            return;
-        }
-
-        $statuses = array_filter($this->engine()->tableStatuses(true), fn($status) =>
-            isset($tableOptions['*']) || isset($tableOptions[$status->name]));
-        yield from $this->dumpTables($statuses, $tableOptions);
-        // Dump the views after all the tables
-        yield from $this->dumpViews($statuses);
-    }
-
-    /**
-     * @return array
-     */
-    private function getDatabaseExportHeaders(): array
-    {
-        $headers = [
-            'version' => $this->version,
-            'driver' => $this->engine()->name(),
-            'server' => str_replace("\n", ' ', $this->engine()->serverInfo()),
-            'sql' => false,
-            'data_style' => false,
-        ];
-        if ($this->engine()->sql()) {
-            $headers['sql'] = true;
-            if (isset($this->options['data_style'])) {
-                $headers['data_style'] = true;
-            }
+        $isMySql = $this->engine()->sql();
+        if ($isMySql) {
             // Set some options in database server
             $this->engine()->execute("SET time_zone = '+00:00'");
             $this->engine()->execute("SET sql_mode = ''");
         }
-        return $headers;
+
+        $driver = $this->engine()->name();
+        $server = str_replace("\n", ' ', $this->engine()->serverInfo());
+        yield $this->nl("-- Jaxon DbAdmin {$this->version} {$driver} {$server} dump", 2);
+        if ($isMySql) {
+            yield $this->nl("SET NAMES utf8;");
+            yield $this->nl("SET time_zone = '+00:00';");
+            yield $this->nl("SET foreign_key_checks = 0;");
+            if ($context->exportOption('data_style')) {
+                yield $this->nl("SET sql_mode = 'NO_AUTO_VALUE_ON_ZERO';");
+            }
+        }
     }
 
     /**
-     * Export databases
-     *
-     * @param string $database      The database to dump
-     * @param array  $tables        The tables to dump
+     * @param ExportContext $context
      *
      * @return Generator
      */
-    private function exportDatabase(string $database, array $tables): Generator
+    private function dumpSqlDatabaseHeader(ExportContext $context): Generator
     {
-        // New connection
-        $this->engine()->openMainConnection($database);
-        yield from $this->dumpDatabase($database, $tables);
-
-        if ($this->toSql()) {
-            $this->timestamp = $this->engine()->columnValue('SELECT NOW()');
+        $style = $context->databaseStyle();
+        if ($style !== '') {
+            yield $this->nl($this->statement()->getUseDatabaseQuery($context->database, $style));
         }
-        $this->engine()->closeConnection();
+
+        // MySQL requires to change the delimiter
+        $changeDelimiter = $context->changeDelimiter();
+        if ($changeDelimiter) {
+            yield "\nDELIMITER ;;\n";
+        }
+        yield from $this->dumpTypes($context);
+        yield from $this->dumpRoutines($context);
+        yield from $this->dumpEvents($context);
+        // MySQL requires to change the delimiter
+        if ($changeDelimiter) {
+            yield "\nDELIMITER ;\n";
+        }
     }
 
     /**
-     * Export databases
+     * @param ExportContext $context
      *
-     * @param array  $databases     The databases to dump
+     * @return Generator
+     */
+    private function exportDatabase(ExportContext $context): Generator
+    {
+        if ($context->toSql) {
+            yield from $this->dumpSqlDatabaseHeader($context);
+        }
+        if (!$context->exportOption('table_style') && !$context->exportOption('data_style')) {
+            return;
+        }
+
+        yield from $this->dumpTables($context);
+        // Dump the views after all the tables
+        yield from $this->dumpViews($context);
+    }
+
+    /**
      * @param array  $options       The export options
      *
-     * @return Generator|string
+     * @return ExportContext
      */
-    public function exportDatabases(array $databases, array $options): Generator|string
+    public function createExportContext(array $options): ExportContext
     {
-        $this->options = $options;
+        $timestamp = fn(): string => gmdate("Y-m-d H:i:s e");
+        return new ExportContext($options, $this->engine(), $timestamp);
+    }
 
-        if ($this->toSql()) {
-            [
-                'version' => $version,
-                'driver' => $driver,
-                'server' => $server,
-                'sql' => $isSql,
-                'data_style' => $dataStyle,
-            ] = $this->getDatabaseExportHeaders();
+    /**
+     * @param array  $databases     The databases to dump
+     * @param ExportContext $context   The export context
+     *
+     * @return Generator
+     */
+    public function executeExport(array $databases, ExportContext $context): Generator
+    {
+        $context->failed = false;
 
-            yield $this->nl("-- Jaxon DbAdmin {$version} {$driver} {$server} dump", 2);
-            if ($isSql) {
-                yield $this->nl("SET NAMES utf8;");
-                yield $this->nl("SET time_zone = '+00:00';");
-                yield $this->nl("SET foreign_key_checks = 0;");
-                if ($dataStyle) {
-                    yield $this->nl("SET sql_mode = 'NO_AUTO_VALUE_ON_ZERO';");
-                }
-            }
-        }
-
-        foreach ($databases as $database => $tables) {
+        if ($context->toSql) {
             try {
-                yield from $this->exportDatabase($database, $tables);
+                $this->engine()->openMainConnection('');
+                yield from $this->dumpSqlExportHeader($context);
+            } catch (Exception $e) {
+                $context->failed = true;
+                Logger::error('Error on database import.', ['message' => $e->getMessage()]);
+            } finally {
+                $this->engine()->closeConnection();
             }
-            catch (Exception $e) {
-                return $e->getMessage();
+
+            if ($context->failed) {
+                return;
             }
         }
 
-        if ($this->toSql()) {
-            yield $this->nl("-- $this->timestamp");
+        foreach ($databases as $database => $tableOptions) {
+            $context->database = $database;
+            $context->tableOptions = $tableOptions;
+
+            $connection = $this->engine()->openNewConnection($database);
+            if ($connection === null) {
+                $context->failed = true;
+                Logger::error('Error on database import.', [
+                    'message' => "Unable to connect to database $database",
+                ]);
+                return;
+            }
+            $context->connection = $connection;
+
+            try {
+                $this->engine()->openMainConnection($context->database);
+                yield from $this->exportDatabase($context);
+            } catch (Exception $e) {
+                $context->failed = true;
+                Logger::error('Error on database import.', ['message' => $e->getMessage()]);
+            } finally {
+                $this->engine()->closeConnection();
+                $connection->close();
+            }
+
+            if ($context->failed) {
+                return;
+            }
+        }
+
+        if ($context->toSql) {
+            yield $this->nl("-- {$context->timestamp}");
         }
     }
 }

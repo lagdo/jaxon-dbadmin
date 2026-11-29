@@ -102,16 +102,17 @@ trait ExportTrait
 
         $showImportStatusFunc = $this->section() . 'ExportStatus';
         $this->response()->jo('jaxon.dbadmin')
-            ->$showImportStatusFunc($exportId, 0, 200);
+            ->$showImportStatusFunc($exportId, '', 0, 200);
     }
 
     /**
      * @param string $exportId
+     * @param string $status
      * @param int $failures
      *
      * @return void
      */
-    public function showStatus(string $exportId, int $failures = 0): void
+    public function showStatus(string $exportId, string $status, int $failures = 0): void
     {
         $showExportStatusFunc = $this->section() . 'ExportStatus';
         $delay = 2000; // 2 seconds.
@@ -119,24 +120,25 @@ trait ExportTrait
         if ($export === null) {
             if ($failures++ < 5) {
                 $this->response()->jo('jaxon.dbadmin')
-                    ->$showExportStatusFunc($exportId, $failures, $delay);
+                    ->$showExportStatusFunc($exportId, $status, $failures, $delay);
             }
             return;
         }
 
-        $status = $export['status'];
-        $result = $export['result'] ?? '';
-        $this->cl(StatusMenuButton::class)
-            ->set('status', $status)
-            ->set('result', $result)
-            ->render();
+        $currStatus = $export['status'];
+        if ($currStatus !== $status) {
+            // The status has changed.
+            $this->cl(StatusMenuButton::class)
+                ->set('status', $currStatus)
+                ->set('result', $export['result'] ?? '')
+                ->render();
+        }
         $this->cl(StatusContent::class)
             ->set('content', $this->exportUi->exportStatus($export))
             ->render();
-
-        if ($status === 'running') {
+        if ($currStatus !== 'completed') {
             $this->response()->jo('jaxon.dbadmin')
-                ->$showExportStatusFunc($exportId, 0, $delay);
+                ->$showExportStatusFunc($exportId, $currStatus, 0, $delay);
         }
     }
 }

@@ -2,12 +2,16 @@
 
 namespace Lagdo\DbAdmin\Support\Service\Export;
 
+use Jaxon\App\Ajax\Jaxon;
 use Lagdo\DbAdmin\Driver\Utils\TranslatorInterface;
 use Lagdo\DbAdmin\Support\Driver\DriverProxy;
+use Lagdo\DbAdmin\Support\Service\Export\FlySystem\AbstractAdapter;
+use Lagdo\DbAdmin\Support\Service\Export\FlySystem\TempStorageAdapter;
 use Lagdo\DbAdmin\Support\Service\Storage\FileSystemService;
 use Lagdo\DbAdmin\Support\Service\Storage\StatusStorageMixin;
 
 use function in_array;
+use function is_string;
 use function mb_strlen;
 use function preg_match;
 use function trim;
@@ -20,13 +24,14 @@ class StatusService
     use StatusStorageMixin;
 
     /**
-     * @param StorageInterface $storage
+     * @param Jaxon $jaxon
      * @param DriverProxy $driver
+     * @param StorageInterface $storage
      * @param TranslatorInterface $trans
      * @param FileSystemService $nameService
      */
-    public function __construct(private StorageInterface $storage,
-        private DriverProxy $driver, private TranslatorInterface $trans,
+    public function __construct(private Jaxon $jaxon, private DriverProxy $driver,
+        private StorageInterface $storage, private TranslatorInterface $trans,
         private FileSystemService $nameService)
     {}
 
@@ -133,6 +138,7 @@ class StatusService
         $jsonFilename = "$exportId.json";
         $saved = $this->saveStatus($jsonFilename, [
             'status' => 'starting',
+            'result' => '',
             'file' => [
                 'name' => $filename,
                 'extension' => $extension,
@@ -141,9 +147,63 @@ class StatusService
             'inputs' => $this->inputs($inputs),
             'connect' => $this->connection(),
             ...$this->dates(),
-            'count' => ['total' => 0],
+            'count' => ['total' => 0, 'sent' => 0],
         ]);
         // Return the link to the exported file.
         return !$saved ? null : [$exportId, $this->storage->url($jsonFilename)];
+    }
+
+    /**
+     * @param string $store
+     * @param string $option
+     * @param mixed $default
+     *
+     * @return mixed
+     */
+    private function storeOption(string $store, string $option, mixed $default): mixed
+    {
+        return $this->jaxon->getAppOption("storage.stores.{$store}.{$option}", $default);
+    }
+
+    /**
+     * @param string $adapter
+     * @param string $option
+     * @param mixed $default
+     *
+     * @return mixed
+     */
+    private function adapterOption(string $adapter, string $option, mixed $default): mixed
+    {
+        return $this->jaxon->getAppOption("storage.adapters.{$adapter}.{$option}", $default);
+    }
+
+    /**
+     * @param string $storage
+     *
+     * @return AbstractAdapter|null
+     */
+    public function getStorageAdapter(string $storage): AbstractAdapter|null
+    {
+        if ($storage === '') {
+            return null;
+        }
+
+        $storageId = $this->getDumpStorageOptions($storage)['storage'];
+        $adapterId = $this->storeOption($storageId, 'adapter', '');
+        if ($adapterId === '') {
+            return null;
+        }
+        if ($adapterId === 'local') {
+            return AbstractAdapter::get('local');
+        }
+        $tempDir = $this->storeOption($storageId, 'tmp_dir', null);
+        if (!is_string($tempDir)) {
+            $driverId = $this->adapterOption($adapterId, 'driver', '');
+            return AbstractAdapter::get($driverId);
+        }
+
+        /** @var TempStorageAdapter */
+        $adapter = AbstractAdapter::get('temp');
+        return $adapter->withTempDir($tempDir);
     }
 }

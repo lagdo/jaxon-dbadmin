@@ -6,6 +6,40 @@ use League\Flysystem\Filesystem;
 
 class ExportOptions
 {
+    /**
+     * @var int
+     */
+    public int $length = 0;
+
+    /**
+     * @var int
+     */
+    public int $totalSize = 0;
+
+    /**
+     * @var int
+     */
+    public int $transferSize = 0;
+
+    /**
+     * @var int
+     */
+    public int $reportTimestamp = 0;
+
+    /**
+     * @param string $jsonFilename
+     * @param array $inputs
+     * @param array $file
+     * @param string $contentType
+     * @param string $contentDisposition
+     * @param string $server
+     * @param string $database
+     * @param string $schema
+     * @param array $databases
+     * @param int $bufferLimit
+     * @param int $timeLimit
+     * @param Filesystem|null $storage
+     */
     public function __construct(
         public readonly string $jsonFilename,
         public readonly array $inputs,
@@ -31,10 +65,7 @@ class ExportOptions
     public function filename(): string
     {
         $filename = "{$this->file['name']}.{$this->file['extension']}";
-        if ($this->inputs['gzip']) {
-            $filename .= '.gz';
-        }
-        return $filename;
+        return $this->inputs['gzip'] ? "{$filename}.gz" : $filename;
     }
 
     /**

@@ -352,21 +352,21 @@ class ImportUiBuilder
                         $this->ui->html('<br/>'),
                         $this->ui->span("Total duration: {$totalDuration}. " .
                             "Query execution: {$queriesDuration}."),
-                        $this->ui->html('<br/>'),
-                        $this->ui->when($status === 'running', fn() =>
-                            $this->ui->list(
-                                $this->ui->span("Status: {$status}. ")
-                                    ->setStyle('vertical-align: top;'),
-                                $this->ui->progress()
-                                    ->setMax($count['total'])
-                                    ->setValue($count['runs'])
-                                    ->setStyle('margin-left: 20px; height: 22px;')
-                            )
-                        ),
-                        $this->ui->when($status === 'completed', fn() =>
-                            $this->ui->html("Status: {$status}. Result: {$result}.")
-                        )
+                        $this->ui->html('<br/>')
                     )
+                ),
+                $this->ui->when($status === 'running', fn() =>
+                    $this->ui->list(
+                        $this->ui->span("Status: {$status}. ")
+                            ->setStyle('vertical-align: top;'),
+                        $this->ui->progress()
+                            ->setMax($count['total'])
+                            ->setValue($count['runs'])
+                            ->setStyle('margin-left: 20px; height: 22px;')
+                    )
+                ),
+                $this->ui->when($status === 'completed', fn() =>
+                    $this->ui->html("Status: {$status}. Result: {$result}.")
                 )
             )->setStyle('padding: 10px;')
         );

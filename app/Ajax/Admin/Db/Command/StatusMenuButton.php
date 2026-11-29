@@ -32,14 +32,14 @@ class StatusMenuButton extends Component
     {
         $status = $this->get('status', '');
         $result = $this->get('result', '');
-        $success = $status === 'completed' && $result === 'success';
-        $failure = $status === 'completed' && $result === 'failure';
+        $done = $status === 'completed' && $result === 'done';
+        $failed = $status === 'completed' && $result === 'failed';
 
         return match(true) {
             $status === 'preparing',
             $status === 'running' => '<i class="fa-solid fa-spinner fa-spin"></i>',
-            $success => $this->iconStack('fa-check', '#fcad03'),
-            $failure => $this->iconStack('fa-xmark', '#cf1fa6'),
+            $done => $this->iconStack('fa-check', '#fcad03'),
+            $failed => $this->iconStack('fa-xmark', '#cf1fa6'),
             default => '<i class="fa-solid fa-database"></i>',
         };
     }

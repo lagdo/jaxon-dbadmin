@@ -29,11 +29,11 @@ class ImportService
 
     /**
      * @param DriverProxy $driver
-     * @param StatusService $statusService
+     * @param StatusService $status
      * @param AuditDatabase $auditDb
      */
     public function __construct(private DriverProxy $driver,
-        private StatusService $statusService, AuditDatabase $auditDb)
+        private StatusService $status, AuditDatabase $auditDb)
     {
         // This is required for the driver setup to complete.
         DriverHelper::setupDriver();
@@ -53,7 +53,7 @@ class ImportService
             Logger::error("Unsupported extension of file $jsonFilename.");
             return null;
         }
-        if (($import = $this->statusService->readStatus($jsonFilename)) === null) {
+        if (($import = $this->status->readStatus($jsonFilename)) === null) {
             Logger::error("Unable to read import status file $jsonFilename.");
             return null;
         }
@@ -67,7 +67,7 @@ class ImportService
         $database = $connection['database'] ?? '';
         $schema = $connection['schema'] ?? '';
         $this->driver->selectDatabase($server, $database, $schema);
-        if (!$this->statusService->verifyHash($connection)) {
+        if (!$this->status->verifyHash($connection)) {
             Logger::error("The hash for status file $jsonFilename doesn't match.");
             return null;
         }
@@ -92,10 +92,10 @@ class ImportService
      */
     private function updateStatus(ImportOptions $options, Closure $update): void
     {
-        $import = $this->statusService->readStatus($options->jsonFilename);
+        $import = $this->status->readStatus($options->jsonFilename);
         if ($import !== null) {
-            $import['date']['update'] = $this->statusService->now();
-            $this->statusService->saveStatus($options->jsonFilename, $update($import));
+            $import['date']['update'] = $this->status->now();
+            $this->status->saveStatus($options->jsonFilename, $update($import));
         }
     }
 
@@ -104,7 +104,7 @@ class ImportService
      *
      * @return void
      */
-    private function starting(ImportOptions $options): void
+    private function preparing(ImportOptions $options): void
     {
         $this->updateStatus($options, static function(array $import) {
             $import['status'] = 'preparing';
@@ -118,7 +118,7 @@ class ImportService
      *
      * @return void
      */
-    private function started(ImportOptions $options, array $count): void
+    private function running(ImportOptions $options, array $count): void
     {
         $this->updateStatus($options, static function(array $import) use($count) {
             $import['status'] = 'running';
@@ -136,7 +136,7 @@ class ImportService
     {
         $this->updateStatus($options, static function(array $import) {
             $import['status'] = 'completed';
-            $import['result'] = 'failure';
+            $import['result'] = 'failed';
             return $import;
         });
     }
@@ -168,7 +168,7 @@ class ImportService
         $this->updateStatus($options, function(array $import) {
             $import['duration']['total'] = $this->totalDuration($import['date']);
             $import['status'] = 'completed';
-            $import['result'] = 'success';
+            $import['result'] = 'done';
             return $import;
         });
     }
@@ -180,7 +180,7 @@ class ImportService
      */
     private function logMessage(string $message): string
     {
-        return $this->statusService->now() . ": $message\n";
+        return $this->status->now() . ": $message\n";
     }
 
     /**
@@ -235,7 +235,7 @@ class ImportService
         }
 
         // Update the status
-        $this->starting($options);
+        $this->preparing($options);
         yield $this->logMessage('[info] Starting import...');
 
         $storage = $this->makeStorage($options->file);
@@ -283,7 +283,7 @@ class ImportService
         yield $this->logMessage("[info] {$total} queries found.");
 
         // Update the status
-        $this->started($options, ['total' => $total, 'runs' => 0, 'errors' => 0]);
+        $this->running($options, ['total' => $total, 'runs' => 0, 'errors' => 0]);
         yield $this->logMessage('[info] Running import...');
 
         $queryOptions->fileHandle = null;

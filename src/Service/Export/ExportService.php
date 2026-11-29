@@ -4,20 +4,21 @@ namespace Lagdo\DbAdmin\Support\Service\Export;
 
 use Lagdo\DbAdmin\Support\Driver\DriverHelper;
 use Lagdo\DbAdmin\Support\Driver\DriverProxy;
+use Lagdo\DbAdmin\Support\Driver\UiDto\ExportContext;
 use Lagdo\DbAdmin\Support\Service\Admin\AuditDatabase;
 use Lagdo\DbAdmin\Support\Service\Storage\StatusServiceMixin;
 use Lagdo\Facades\Logger;
 use Closure;
-use Exception;
 use Generator;
+use Throwable;
 
 use function deflate_add;
 use function deflate_init;
 use function in_array;
-use function is_string;
 use function pathinfo;
 use function set_time_limit;
 use function strlen;
+use function time;
 
 /**
  * Read database contents for export.
@@ -28,11 +29,11 @@ class ExportService
 
     /**
      * @param DriverProxy $driver
-     * @param StatusService $statusService
+     * @param StatusService $status
      * @param AuditDatabase $auditDb
      */
     public function __construct(private DriverProxy $driver,
-        private StatusService $statusService, AuditDatabase $auditDb)
+        private StatusService $status, AuditDatabase $auditDb)
     {
         // This is required for the driver setup to complete.
         DriverHelper::setupDriver();
@@ -52,7 +53,7 @@ class ExportService
             Logger::error("Unsupported extension of file $jsonFilename.");
             return null;
         }
-        if (($export = $this->statusService->readStatus($jsonFilename)) === null) {
+        if (($export = $this->status->readStatus($jsonFilename)) === null) {
             Logger::error("Unable to read export status file $jsonFilename.");
             return null;
         }
@@ -64,7 +65,7 @@ class ExportService
                 Logger::error("No storage defined in export status file $jsonFilename.");
                 return null;
             }
-            $storage = $this->statusService->getDumpStorage($inputs['storage']);
+            $storage = $this->status->getDumpStorage($inputs['storage']);
             if ($storage === null) {
                 Logger::error("Unable to open the export dump storage.", [
                     'storage' => $inputs['storage'],
@@ -81,7 +82,7 @@ class ExportService
         $database = $connection['database'] ?? '';
         $schema = $connection['schema'] ?? '';
         $this->driver->selectDatabase($server, $database, $schema);
-        if (!$this->statusService->verifyHash($connection)) {
+        if (!$this->status->verifyHash($connection)) {
             Logger::error("The hash for status file $jsonFilename doesn't match.");
             return null;
         }
@@ -124,10 +125,10 @@ class ExportService
      */
     private function updateStatus(ExportOptions $options, Closure $update): void
     {
-        $export = $this->statusService->readStatus($options->jsonFilename);
+        $export = $this->status->readStatus($options->jsonFilename);
         if ($export !== null) {
-            $export['date']['update'] = $this->statusService->now();
-            $this->statusService->saveStatus($options->jsonFilename, $update($export));
+            $export['date']['update'] = $this->status->now();
+            $this->status->saveStatus($options->jsonFilename, $update($export));
         }
     }
 
@@ -136,11 +137,27 @@ class ExportService
      *
      * @return void
      */
-    private function started(ExportOptions $options): void
+    private function preparing(ExportOptions $options): void
     {
-        $this->updateStatus($options, static function(array $export) {
-            $export['status'] = 'running';
+        $this->updateStatus($options, function(array $export) {
+            $export['status'] = 'preparing';
+            $export['duration']['total'] = $this->totalDuration($export['date']);
             return $export;
+        });
+    }
+
+    /**
+     * @param ExportOptions $options
+     * @param array $count
+     *
+     * @return void
+     */
+    private function running(ExportOptions $options, array $count): void
+    {
+        $this->updateStatus($options, static function(array $import) use($count) {
+            $import['status'] = 'running';
+            $import['count'] = $count;
+            return $import;
         });
     }
 
@@ -153,7 +170,7 @@ class ExportService
     {
         $this->updateStatus($options, static function(array $export) {
             $export['status'] = 'completed';
-            $export['result'] = 'failure';
+            $export['result'] = 'failed';
             return $export;
         });
     }
@@ -170,7 +187,7 @@ class ExportService
             $export['count'] = $count;
             $export['duration']['total'] = $this->totalDuration($export['date']);
             $export['status'] = 'completed';
-            $export['result'] = 'success';
+            $export['result'] = 'done';
             return $export;
         });
     }
@@ -191,63 +208,13 @@ class ExportService
     }
 
     /**
-     * @param Generator $results
-     *
-     * @return Generator
-     */
-    private function compress(Generator $results, int $level = 6): Generator
-    {
-        $context = deflate_init(ZLIB_ENCODING_GZIP, ['level' => $level]);
-        foreach ($results as $result) {
-            $compressed = deflate_add($context, $result, ZLIB_NO_FLUSH);
-            if ($compressed !== '') {
-                yield $compressed;
-            }
-        }
-        yield deflate_add($context, '', ZLIB_FINISH);
-    }
-
-    /**
-     * @param Generator $results
-     * @param ExportOptions $options
-     *
-     * @return Generator
-     */
-    private function sendToBrowser(Generator $results, ExportOptions $options): Generator
-    {
-        $volume = 0;
-        $buffer = '';
-        foreach ($results as $result) {
-            $volume += strlen($result);
-            $buffer .= $result;
-            if (strlen($buffer) >= $options->bufferLimit) {
-                yield $buffer;
-
-                // Update the status
-                $this->exported($options, ['volume' => $volume]);
-
-                $buffer = '';
-                if ($options->timeLimit > 0) {
-                    set_time_limit($options->timeLimit);
-                }
-            }
-        }
-        if ($buffer !== '') {
-            yield $buffer;
-        }
-
-        // Update the status
-        $this->completed($options, ['volume' => $volume]);
-    }
-
-    /**
      * @param string $message
      *
      * @return string
      */
     private function logMessage(string $message): string
     {
-        return $this->statusService->now() . ": $message\n";
+        return $this->status->now() . ": $message\n";
     }
 
     /**
@@ -264,39 +231,216 @@ class ExportService
     }
 
     /**
-     * Save the data from the generator in a FlySystem storage.
+     * @param Generator $outputs
      *
-     * @param Generator $results
+     * @return Generator
+     */
+    private function compress(Generator $outputs, int $level = 6): Generator
+    {
+        $context = deflate_init(ZLIB_ENCODING_GZIP, ['level' => $level]);
+        foreach ($outputs as $output) {
+            $compressed = deflate_add($context, $output, ZLIB_NO_FLUSH);
+            if ($compressed !== '') {
+                yield $compressed;
+            }
+        }
+        yield deflate_add($context, '', ZLIB_FINISH);
+    }
+
+    /**
+     * @param ExportContext $context
      * @param ExportOptions $options
      *
-     * @return Closure
+     * @return Generator
      */
-    private function saveInStorage(Generator $results, ExportOptions $options): Closure
+    private function getOutputs(ExportContext $context, ExportOptions $options): Generator
     {
-        $length = 0;
-        $volume = 0;
-        return function(Closure $writer) use($results, $options, &$volume, &$length) {
-            $writer($this->logMessage('[info] Starting export...'));
+        $outputs = $this->driver->executeExport($options->databases, $context);
+        return $options->inputs['gzip'] ? $this->compress($outputs) : $outputs;
+    }
 
-            $reporter = function(int $bytes) use($writer, $options, &$volume, &$length) {
-                $length += $bytes;
-                $volume += $bytes;
-                if ($length >= $options->bufferLimit) {
+    /**
+     * @param ExportContext $context
+     * @param ExportOptions $options
+     *
+     * @return Generator
+     */
+    private function sendToBrowser(ExportContext $context, ExportOptions $options): Generator
+    {
+        // Update the status
+        $this->running($options, [
+            'total' => $options->totalSize,
+            'sent' => 0,
+        ]);
+
+        $errorMessage = null;
+        $errorReason = '';
+        try {
+            $buffer = '';
+            foreach ($this->getOutputs($context, $options) as $output) {
+                $options->transferSize += strlen($output);
+                $buffer .= $output;
+                if (strlen($buffer) >= $options->bufferLimit) {
+                    yield $buffer;
+
                     // Update the status
-                    $this->exported($options, ['volume' => $volume]);
+                    $this->exported($options, [
+                        'total' => $options->totalSize,
+                        'sent' => $options->transferSize,
+                    ]);
 
-                    $length = 0;
+                    $buffer = '';
                     if ($options->timeLimit > 0) {
                         set_time_limit($options->timeLimit);
                     }
                 }
-                $this->logStatus($volume, $writer);
-            };
-            $handle = $this->openStream($results, $reporter);
-            $options->storage->writeStream($options->filename(), $handle);
+            }
+            if ($buffer !== '') {
+                yield $buffer;
+            }
+        } catch (Throwable $e) {
+            $errorMessage = 'Export to browser failed.';
+            $errorReason = $e->getMessage();
+        }
+
+        if ($errorMessage !== null) {
+            // Update the status
+            $this->failed($options);
+            Logger::error($errorMessage, ['reason' => $errorReason]);
+            yield $this->logMessage("[error] $errorMessage");
+            return;
+        }
+
+        // Update the status
+        $this->completed($options, [
+            'total' => $options->totalSize,
+            'sent' => $options->transferSize,
+        ]);
+    }
+
+    /**
+     * @param ExportOptions $options
+     * @param Closure $writer
+     *
+     * @return Closure
+     */
+    private function getPrepareReporter(ExportOptions $options, Closure $writer): Closure
+    {
+        return function() use($options, $writer) {
+            // Print this log each 2 seconds.
+            if (($timestamp = time()) > $options->reportTimestamp + 1) {
+                $options->reportTimestamp = $timestamp;
+                // Update the status
+                $this->preparing($options);
+                $writer($this->logMessage('[info] Preparing...'));
+            }
+        };
+    }
+
+    /**
+     * @param ExportOptions $options
+     * @param Closure $writer
+     *
+     * @return Closure
+     */
+    private function getExportReporter(ExportOptions $options, Closure $writer): Closure
+    {
+        return function(int $bytes) use($options, $writer) {
+            $options->length += $bytes;
+            $options->transferSize += $bytes;
+            if ($options->length >= $options->bufferLimit) {
+                // Update the status
+                $this->exported($options, [
+                    'total' => $options->totalSize,
+                    'sent' => $options->transferSize,
+                ]);
+
+                $options->length = 0;
+                if ($options->timeLimit > 0) {
+                    set_time_limit($options->timeLimit);
+                }
+            }
+            $this->logStatus($options->transferSize, $writer);
+        };
+    }
+
+    /**
+     * @param ExportOptions $options
+     * @param Closure $writer
+     * @param string $message
+     * @param string $reason
+     *
+     * @return void
+     */
+    private function reportStorageError(ExportOptions $options,
+        Closure $writer, string $message, string $reason): void
+    {
+        // Update the status
+        $this->failed($options);
+        Logger::error($message, ['reason' => $reason]);
+        $writer($this->logMessage("[error] $message"));
+    }
+
+    /**
+     * @param ExportContext $context
+     * @param ExportOptions $options
+     *
+     * @return Closure
+     */
+    private function saveToStorage(ExportContext $context, ExportOptions $options): Closure
+    {
+        return function(Closure $writer) use($context, $options) {
+            $writer($this->logMessage('[info] Preparing export...'));
+            $errorMessage = 'Export preparation failed.';
+            $storageId = $options->inputs['storage'];
+
+            $adapter = $this->status->getStorageAdapter($storageId);
+            if ($adapter === null) {
+                $this->reportStorageError($options, $writer, $errorMessage,
+                    'No FlySystem adapter provided for the selected storage.');
+                return;
+            }
+
+            $options->reportTimestamp = time();
+            // Generator factory.
+            $factory = fn() => $this->getOutputs($context, $options);
+            try {
+                $this->driver->resetCharset();
+                $stream = $adapter->withFactory($factory)
+                    ->withPrepareReporter($this->getPrepareReporter($options, $writer))
+                    ->withExportReporter($this->getExportReporter($options, $writer))
+                    ->prepareStream($options);
+            } catch (Throwable $e) {
+                $this->reportStorageError($options, $writer, $errorMessage, $e->getMessage());
+                return;
+            }
+
+            if ($options->totalSize > 0) {
+                $writer($this->logMessage("[info] {$options->totalSize} bytes to transfer."));
+            }
+            // Update the status
+            $this->running($options, [
+                'total' => $options->totalSize,
+                'sent' => 0,
+            ]);
+            $writer($this->logMessage('[info] Running export...'));
+
+            try {
+                $this->driver->resetCharset();
+                $options->storage->writeStream($options->filename(),
+                    $stream->handle, $stream->options);
+                $adapter->closeStream();
+            } catch (Throwable $e) {
+                $errorMessage = 'Export to storage failed.';
+                $this->reportStorageError($options, $writer, $errorMessage, $e->getMessage());
+                return;
+            }
 
             // Update the status
-            $this->completed($options, ['volume' => $volume]);
+            $this->completed($options, [
+                'total' => $options->totalSize,
+                'sent' => $options->transferSize,
+            ]);
             $writer($this->logMessage('[info] Export completed.'));
         };
     }
@@ -313,32 +457,13 @@ class ExportService
         }
 
         // Update the status
-        $this->started($options);
+        $this->preparing($options);
 
-        try {
-            $this->driver->selectDatabase($options->server, $options->database, $options->schema);
-            $results = $this->driver->exportDatabases($options->databases, $options->inputs);
-            if (!is_string($results)) {
-                if ($options->inputs['gzip']) {
-                    $results = $this->compress($results);
-                }
-                return $options->storage === null ?
-                    $this->sendToBrowser($results, $options) :
-                    $this->saveInStorage($results, $options);
-            }
-        } catch (Exception $e) {
-            $results = $e->getMessage();
-        }
-
-        // Update the status
-        $this->failed($options);
-
-        Logger::error("Unable to export database.", [
-            'server' => $options->server,
-            'database' => $options->database,
-            'schema' => $options->schema,
-            'message' => $results,
-        ]);
-        return null;
+        $this->driver->selectDatabase($options->server, $options->database, $options->schema);
+        $options->transferSize = 0;
+        $context = $this->driver->createExportContext($options->inputs);
+        return $options->storage === null ?
+            $this->sendToBrowser($context, $options) :
+            $this->saveToStorage($context, $options);
     }
 }

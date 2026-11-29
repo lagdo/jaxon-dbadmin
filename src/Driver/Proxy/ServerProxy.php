@@ -53,8 +53,6 @@ class ServerProxy extends AbstractDriverProxy
     }
 
     /**
-     * Check if a feature is supported
-     *
      * @param string $feature
      *
      * @return bool
@@ -62,6 +60,14 @@ class ServerProxy extends AbstractDriverProxy
     public function support(string $feature): bool
     {
         return $this->engine()->support($feature);
+    }
+
+    /**
+     * @return void
+     */
+    public function resetCharset(): void
+    {
+        $this->statement()->resetCharset();
     }
 
     /**

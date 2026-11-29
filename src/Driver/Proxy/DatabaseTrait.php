@@ -57,6 +57,14 @@ trait DatabaseTrait
     }
 
     /**
+     * @return void
+     */
+    public function resetCharset(): void
+    {
+        $this->serverProxy()->resetCharset();
+    }
+
+    /**
      * Get the privilege list
      * This feature is available only for MySQL
      *

@@ -93,7 +93,7 @@ trait ImportTrait
 
         $showImportStatusFunc = $this->section() . 'ImportStatus';
         $this->response()->jo('jaxon.dbadmin')
-            ->$showImportStatusFunc($importId, 0, 200);
+            ->$showImportStatusFunc($importId, '', 0, 200);
     }
 
     /**
@@ -108,7 +108,7 @@ trait ImportTrait
         if ($this->statusService->statusStorage() === null) {
             $this->alert()
                 ->title($this->trans()->lang('Error'))
-                ->error('The export feature is not setup.');
+                ->error('The import feature is not setup.');
             return;
         }
         $fileOptions = $this->statusService->uploadStorageOptions();
@@ -141,9 +141,10 @@ trait ImportTrait
         if ($this->statusService->statusStorage() === null) {
             $this->alert()
                 ->title($this->trans()->lang('Error'))
-                ->error('The export feature is not setup.');
+                ->error('The import feature is not setup.');
             return;
         }
+
         $fileOptions = $this->statusService->getDumpStorageOptions($storage);
         if ($fileOptions === null) {
             $this->alert()
@@ -164,11 +165,12 @@ trait ImportTrait
 
     /**
      * @param string $importId
+     * @param string $status
      * @param int $failures
      *
      * @return void
      */
-    public function showStatus(string $importId, int $failures = 0): void
+    public function showStatus(string $importId, string $status, int $failures = 0): void
     {
         $showImportStatusFunc = $this->section() . 'ImportStatus';
         $delay = 2000; // 2 seconds.
@@ -176,24 +178,25 @@ trait ImportTrait
         if ($import === null) {
             if ($failures++ < 5) {
                 $this->response()->jo('jaxon.dbadmin')
-                    ->$showImportStatusFunc($importId, $failures, $delay);
+                    ->$showImportStatusFunc($importId, $status, $failures, $delay);
             }
             return;
         }
 
-        $status = $import['status'];
-        $result = $import['result'] ?? '';
-        $this->cl(StatusMenuButton::class)
-            ->set('status', $status)
-            ->set('result', $result)
-            ->render();
+        $currStatus = $import['status'];
+        if ($currStatus !== $status) {
+            // The status has changed.
+            $this->cl(StatusMenuButton::class)
+                ->set('status', $currStatus)
+                ->set('result', $import['result'] ?? '')
+                ->render();
+        }
         $this->cl(StatusContent::class)
             ->set('content', $this->importUi->importStatus($import))
             ->render();
-
-        if ($status === 'preparing' || $status === 'running') {
+        if ($currStatus !== 'completed') {
             $this->response()->jo('jaxon.dbadmin')
-                ->$showImportStatusFunc($importId, 0, $delay);
+                ->$showImportStatusFunc($importId, $currStatus, 0, $delay);
         }
     }
 }

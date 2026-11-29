@@ -8,6 +8,7 @@ use Jaxon\Plugin\CssCode;
 use Jaxon\Plugin\CssCodeGeneratorInterface;
 use Jaxon\Plugin\JsCode;
 use Jaxon\Plugin\JsCodeGeneratorInterface;
+use Jaxon\Script\Call\JxnCall;
 use Lagdo\DbAdmin\App\Ajax\Admin\AppFunc;
 use Lagdo\DbAdmin\App\Ajax\Admin\Db\Database\Export as DatabaseExport;
 use Lagdo\DbAdmin\App\Ajax\Admin\Db\Database\Import as DatabaseImport;
@@ -136,16 +137,19 @@ class DbAdminPackage extends AbstractPackage implements CssCodeGeneratorInterfac
     }
 
     /**
-     * @param string $className
+     * @param JxnCall $call
      *
      * @return string
      */
-    private function showStatus(string $className): string
+    private function showStatus(JxnCall $call): string
     {
         // Replace quoted placeholders with js vars.
-        $call = str_replace(['"__dump__"', '"__failures__"'], ['dump', ' failures'],
-            (string)rq($className)->showStatus('__dump__', '__failures__'));
-        return " = (dump, failures, delay) => setTimeout(() => $call, delay)";
+        $code = str_replace(
+            ['"__dump__"', '"__status__"', '"__failures__"'],
+            ['dump', ' status', ' failures'],
+            (string)$call->showStatus('__dump__', '__status__', '__failures__')
+        );
+        return " = (dump, status, failures, delay) => setTimeout(() => $code, delay)";
     }
 
     /**
@@ -157,21 +161,22 @@ class DbAdminPackage extends AbstractPackage implements CssCodeGeneratorInterfac
      */
     public function getReadyScript(): string
     {
-        $noCursor = [[
-            'func' => rq(ServerExport::class)->_class() . '.showStatus',
-        ], [
-            'func' => rq(DatabaseExport::class)->_class() . '.showStatus',
-        ], [
-            'func' => rq(ServerImport::class)->_class() . '.showStatus',
-        ], [
-            'func' => rq(DatabaseImport::class)->_class() . '.showStatus',
-        ]];
+        $rqServerExport = rq(ServerExport::class);
+        $rqDatabaseExport = rq(DatabaseExport::class);
+        $rqServerImport = rq(ServerImport::class);
+        $rqDatabaseImport = rq(DatabaseImport::class);
+        $noCursor = [
+            ['func' => $rqServerExport->_class() . '.showStatus'],
+            ['func' => $rqDatabaseExport->_class() . '.showStatus'],
+            ['func' => $rqServerImport->_class() . '.showStatus'],
+            ['func' => $rqDatabaseImport->_class() . '.showStatus'],
+        ];
         return '{
     (function(self) {
-      self.serverExportStatus' . $this->showStatus(ServerExport::class) . ';
-      self.databaseExportStatus' . $this->showStatus(DatabaseExport::class) . ';
-      self.serverImportStatus' . $this->showStatus(ServerImport::class) . ';
-      self.databaseImportStatus' . $this->showStatus(DatabaseImport::class) . ';
+      self.serverExportStatus' . $this->showStatus($rqServerExport) . ';
+      self.databaseExportStatus' . $this->showStatus($rqDatabaseExport) . ';
+      self.serverImportStatus' . $this->showStatus($rqServerImport) . ';
+      self.databaseImportStatus' . $this->showStatus($rqDatabaseImport) . ';
       self.noCursor = ' . json_encode($noCursor) . ';
     })(jaxon.dbadmin);
 

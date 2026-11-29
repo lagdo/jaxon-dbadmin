@@ -140,7 +140,7 @@ class ExportUiBuilder
                     $this->ui->col(
                         $this->ui->label($options['db_style']['label'])
                             ->setFor('db_style')
-                    )->unit(1, 4),
+                    )->unit(1, 5),
                     $this->ui->col(
                         $this->ui->select(
                             $this->ui->each($options['db_style']['options'], fn($label) =>
@@ -148,7 +148,7 @@ class ExportUiBuilder
                                     ->selected($options['db_style']['value'] == $label)
                             )
                         )->setName('db_style')
-                    )->unit(2, 3)
+                    )->unit(4, 5)
                 )
             ),
             $this->ui->when($hasDbOptions, fn() =>
@@ -156,7 +156,7 @@ class ExportUiBuilder
                     $this->ui->col(
                         // Actually an offset. TODO: a parameter for that.
                         $this->ui->html('&nbsp;')
-                    )->unit(1, 4),
+                    )->unit(1, 5),
                     $this->ui->col(
                         $this->ui->when(isset($options['types']), fn() =>
                             $this->ui->inputGroup(
@@ -185,7 +185,7 @@ class ExportUiBuilder
                                     ->setValue($options['events']['value'])
                             )->setStyle('width: auto;')
                         )
-                    )->unit(3, 4)
+                    )->unit(4, 5)
                         ->setStyle('display: flex; column-gap: 10px;'),
                 )
             ),
@@ -193,7 +193,7 @@ class ExportUiBuilder
                 $this->ui->col(
                     $this->ui->label($options['table_style']['label'])
                         ->setFor('table_style')
-                )->unit(1, 4),
+                )->unit(1, 5),
                 $this->ui->col(
                     $this->ui->select(
                         $this->ui->each($options['table_style']['options'], fn($label) =>
@@ -201,13 +201,13 @@ class ExportUiBuilder
                                 ->selected($options['table_style']['value'] == $label)
                         )
                     )->setName('table_style')
-                )->unit(2, 3)
+                )->unit(4, 5)
             ),
             $this->ui->row(
                 $this->ui->col(
                     // Actually an offset. TODO: a parameter for that.
                     $this->ui->html('&nbsp;')
-                )->unit(1, 4),
+                )->unit(1, 5),
                 $this->ui->col(
                     $this->ui->inputGroup(
                         $this->ui->label($options['auto_increment']['label']),
@@ -225,14 +225,14 @@ class ExportUiBuilder
                                 ->setValue($options['triggers']['value'])
                         )->setStyle('width: auto;')
                     ),
-                )->unit(3, 4)
+                )->unit(4, 5)
                     ->setStyle('display: flex; column-gap: 10px;'),
             ),
             $this->ui->row(
                 $this->ui->col(
                     $this->ui->label($options['data_style']['label'])
                         ->setFor('data_style')
-                )->unit(1, 4),
+                )->unit(1, 5),
                 $this->ui->col(
                     $this->ui->select(
                         $this->ui->each($options['data_style']['options'], fn($label) =>
@@ -240,7 +240,7 @@ class ExportUiBuilder
                                 ->selected($options['data_style']['value'] == $label)
                         )
                     )->setName('data_style')
-                )->unit(2, 3)
+                )->unit(4, 5)
             )
         );
     }
@@ -288,28 +288,18 @@ class ExportUiBuilder
         return $this->ui->list(
             $this->ui->row(
                 $this->ui->col(
-                    $this->ui->label($this->trans->lang('File'))
-                )->unit(1, 4),
+                    $this->ui->label($this->trans->lang('Filename'))
+                )->unit(1, 5),
                 $this->ui->col(
-                    $this->ui->inputGroup(
-                        $this->ui->input()
-                            ->setName('filename')
-                            ->setPlaceholder($this->trans->lang('Name, without extension')),
-                        $this->ui->select(
-                            $this->ui->each($format['options'], fn($label, $value) =>
-                                $this->ui->option($label)
-                                    ->selected($format['value'] === $value)
-                                    ->setValue($value)
-                            )
-                        )->setName('format')
-                            ->shrink()
-                    )
-                )->unit(3, 4)
+                    $this->ui->input()
+                        ->setName('filename')
+                        ->setPlaceholder($this->trans->lang('Without extension'))
+                )->unit(4, 5)
             ),
             $this->ui->row(
                 $this->ui->col(
                     $this->ui->label('Action')
-                )->unit(1, 4),
+                )->unit(1, 5),
                 $this->ui->col(
                     $this->ui->div(
                         $this->ui->select(
@@ -325,6 +315,16 @@ class ExportUiBuilder
                                 ->onExportActionChanged($selectActionId, $storageFieldId, $gzipFieldId))
                     )->setStyle('flex: 1;'),
                     $this->ui->div(
+                        $this->ui->select(
+                            $this->ui->each($format['options'], fn($label, $value) =>
+                                $this->ui->option($label)
+                                    ->selected($format['value'] === $value)
+                                    ->setValue($value)
+                            )
+                        )->setName('format')
+                            // ->shrink()
+                    )->setStyle('flex: 1;'),
+                    $this->ui->div(
                         $this->ui->inputGroup(
                             $this->ui->label('Gzip'),
                             $this->ui->checkbox()
@@ -333,13 +333,13 @@ class ExportUiBuilder
                                 ->when($gzip['disabled'], fn($checkbox) => $checkbox->disable())
                         )
                     )->setId($gzipFieldId)
-                )->unit(3, 4)
+                )->unit(4, 5)
                     ->setStyle('display: flex; column-gap: 10px;')
             ),
             $this->ui->row(
                 $this->ui->col(
                     $this->ui->label('Storage')
-                )->unit(1, 4),
+                )->unit(1, 5),
                 $this->ui->col(
                     $this->ui->div(
                         $this->ui->inputGroup(
@@ -367,7 +367,7 @@ class ExportUiBuilder
                             ->setType('hidden')
                             ->setId($storageId)
                     )->setStyle('flex: 1;')
-                )->unit(3, 4)
+                )->unit(4, 5)
             )->setId($storageFieldId)
         );
     }
@@ -398,7 +398,7 @@ class ExportUiBuilder
                             ->checked(true)
                             ->setId($head->allDataId)
                     )
-                )
+                )->setClass('jaxon-dbadmin-export-items-header')
             ),
             $this->ui->cardBody(
                 $this->ui->div(
@@ -423,7 +423,7 @@ class ExportUiBuilder
                             )
                         )
                     )
-                )->setStyle('display: flex; flex-direction: column; row-gap: 5px;')
+                )->setClass('jaxon-dbadmin-export-items-content')
             )
          );
     }
@@ -508,17 +508,15 @@ class ExportUiBuilder
                                 ),
                                 $this->ui->cardBody(
                                     $this->outputOptions($options['options']),
-                                    $this->ui->row(
-                                        $this->ui->col(
-                                            $this->ui->button($this->ui->text($this->trans->lang('Export')))
-                                                ->primary()
-                                                ->setStyle('padding-left: 30px; padding-right: 30px;')
-                                                ->jxnClick($rqExport->export(pm()->form($formId)))
-                                        )->unit(1, 4)
-                                    )
+                                    $this->ui->div(
+                                        $this->ui->button($this->ui->text($this->trans->lang('Export')))
+                                            ->primary()
+                                            ->setStyle('padding-left: 30px; padding-right: 30px;')
+                                            ->jxnClick($rqExport->export(pm()->form($formId)))
+                                    )->setStyle('margin-top: 10px;')
                                 )
                             )->setStyle('margin-top: 10px;')
-                        )->unit(7, 12),
+                        )->unit(1, 2),
                         $this->ui->col(
                             $this->ui->pick(
                                 $this->ui->when(isset($options['databases']), fn() =>
@@ -528,7 +526,7 @@ class ExportUiBuilder
                                     $this->tables($options['tables'])
                                 )
                             )
-                        )->unit(5, 12)
+                        )->unit(1, 2)
                             ->setStyle('padding-left: 15px;')
                     )
                 )->setId($formId)
@@ -634,7 +632,8 @@ class ExportUiBuilder
         $filename = $export['file']['name'];
         $status = $export['status'];
         $result = $export['result'] ?? '(undefined)';
-        $volume = $this->formatSize($export['count']['volume'] ?? 0);
+        $count = $export['count'];
+        $sent = $this->formatSize($count['sent'] ?? 0);
         $duration = $this->formatDuration($export['duration']['total']);
 
         return $this->ui->build(
@@ -643,14 +642,31 @@ class ExportUiBuilder
                 $this->ui->html('<br/>'),
                 $this->ui->span("Started at: {$export['date']['create']}."),
                 $this->ui->html('<br/>'),
-                $this->ui->span("Total duration: {$duration}. Volume: {$volume}"),
-                $this->ui->html('<br/>'),
-                $this->ui->when($status !== 'completed', fn() =>
+                $this->ui->when($status === 'preparing', fn() =>
                     $this->ui->list(
+                        $this->ui->span("Total duration: {$duration}. Volume: -"),
+                        $this->ui->html('<br/>'),
                         $this->ui->span("Status: {$status}. ")
                             ->setStyle('vertical-align: top;'),
                         $this->ui->progress()
                             ->setStyle('margin-left: 20px; height: 22px;')
+                    )
+                ),
+                $this->ui->when($status === 'running' || $status === 'completed', fn() =>
+                    $this->ui->list(
+                        $this->ui->span("Total duration: {$duration}. Size: {$sent}"),
+                        $this->ui->html('<br/>')
+                    )
+                ),
+                $this->ui->when($status === 'running', fn() =>
+                    $this->ui->list(
+                        $this->ui->span("Status: {$status}. ")
+                            ->setStyle('vertical-align: top;'),
+                        $this->ui->progress()
+                            ->when($count['total'] > 0, fn($progress) =>
+                                $progress->setMax($count['total'])
+                                    ->setValue($count['sent'])
+                            )->setStyle('margin-left: 20px; height: 22px;')
                     )
                 ),
                 $this->ui->when($status === 'completed', fn() =>

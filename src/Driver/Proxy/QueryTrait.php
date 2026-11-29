@@ -3,6 +3,7 @@
 namespace Lagdo\DbAdmin\Support\Driver\Proxy;
 
 use Jaxon\Request\Upload\FileInterface;
+use Lagdo\DbAdmin\Support\Driver\UiDto\ExportContext;
 use Lagdo\DbAdmin\Support\Driver\UiDto\QueryListDto;
 use Lagdo\DbAdmin\Support\Driver\UiDto\QueryOptions;
 use Lagdo\DbAdmin\Support\Driver\UiDto\QueryResultDto;
@@ -253,18 +254,29 @@ trait QueryTrait
     }
 
     /**
+     * @param array  $options       The export options
+     *
+     * @return ExportContext
+     */
+    public function createExportContext(array $options): ExportContext
+    {
+        $this->connectToServer();
+        return $this->exportProxy()->createExportContext($options);
+    }
+
+    /**
      * Export databases
      * The databases and tables parameters are array where the keys are names and the values
      * are boolean which indicate whether the corresponding data should be exported too.
      *
      * @param array  $databases     The databases to dump
-     * @param array  $dumpOptions   The export options
+     * @param ExportContext $context   The export context
      *
-     * @return Generator|string
+     * @return Generator
      */
-    public function exportDatabases(array $databases, array $dumpOptions): Generator|string
+    public function executeExport(array $databases, ExportContext $context): Generator
     {
         $this->connectToServer();
-        return $this->exportProxy()->exportDatabases($databases, $dumpOptions);
+        return $this->exportProxy()->executeExport($databases, $context);
     }
 }

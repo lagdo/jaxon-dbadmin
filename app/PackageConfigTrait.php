@@ -160,17 +160,31 @@ trait PackageConfigTrait
 
     /**
      * @param array $app
-     * @param string $servicesDir
+     * @param string $configDir
      * @param Jaxon $jaxon
      *
      * @return array
      */
-    private static function appConfig(array $app, string $servicesDir, Jaxon $jaxon): array
+    private static function appConfig(array $app, string $configDir, Jaxon $jaxon): array
     {
+        $servicesDir = "$configDir/services";
         if (file_exists("$servicesDir/user.php")) {
             $user = require "$servicesDir/user.php";
             if (isset($user['auth'])) {
                 $app['auth'] = $user['auth'];
+            }
+        }
+
+        if (file_exists("$configDir/storage.php")) {
+            $storage = require "$configDir/storage.php";
+            if (isset($storage['adapters'])) {
+                $app = self::mergeOption($app, 'storage', 'adapters', $storage['adapters']);
+            }
+            if (isset($storage['stores'])) {
+                $app = self::mergeOption($app, 'storage', 'stores', $storage['stores']);
+            }
+            if (isset($storage['upload'])) {
+                $app = self::mergeOption($app, 'storage', 'upload', $storage['upload']);
             }
         }
 
@@ -181,15 +195,6 @@ trait PackageConfigTrait
             }
             if (isset($storage['import'])) {
                 $app = self::mergeOption($app, 'storage', 'import', $storage['import']);
-            }
-            if (isset($storage['adapters'])) {
-                $app = self::mergeOption($app, 'storage', 'adapters', $storage['adapters']);
-            }
-            if (isset($storage['stores'])) {
-                $app = self::mergeOption($app, 'storage', 'stores', $storage['stores']);
-            }
-            if (isset($storage['upload'])) {
-                $app = self::mergeOption($app, 'storage', 'upload', $storage['upload']);
             }
         }
 
@@ -230,7 +235,7 @@ trait PackageConfigTrait
     public static function registerServices(string $configDir, Jaxon $jaxon): array
     {
         $app = require "$configDir/app.php";
-        $app = self::appConfig($app, "$configDir/services", $jaxon);
+        $app = self::appConfig($app, $configDir, $jaxon);
         $services = [
             ...self::registerAuth($app['auth'] ?? null),
             ...self::registerExport($app['storage']['export'] ?? null),

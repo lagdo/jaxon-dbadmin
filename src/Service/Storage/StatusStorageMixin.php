@@ -18,10 +18,21 @@ use function array_map;
 use function hash;
 use function json_decode;
 use function json_encode;
+use function round;
 
 trait StatusStorageMixin
 {
     use StorageMixin;
+
+    /**
+     * @var int
+     */
+    private const INACTIVITY_DELAY = 3_000;
+
+    /**
+     * @var int
+     */
+    private const EXPIRATION_DELAY = 10_000;
 
     /**
      * @var Filesystem|null
@@ -178,6 +189,45 @@ trait StatusStorageMixin
     }
 
     /**
+     * @param string $filename
+     *
+     * @return array|null
+     */
+    public function getStatus(string $filename): array|null
+    {
+        $content = $this->readStatus($filename);
+        if ($content === null || $content['status'] === 'completed') {
+            return $content;
+        }
+
+        // Check if the export status is still being updated.
+        $format = self::DATETIME_FORMAT;
+        $updateDate = $content['date']['update'];
+        $now = new DateTime();
+        $updateTs = DateTime::createFromFormat($format, $updateDate);
+        if ($now < $updateTs) {
+            return null; // This should not happen. Stop the updates.
+        }
+
+        $seconds = $now->getTimestamp() - $updateTs->getTimestamp();
+        $microseconds = (int)$now->format('u') - (int)$updateTs->format('u');
+        $delay = (int)round(($seconds * 1000) + ($microseconds / 1000));
+        return match(true) {
+            $delay > self::EXPIRATION_DELAY => [
+                ...$content,
+                'status' => 'completed',
+                'result' => 'aborted',
+            ],
+            $delay > self::INACTIVITY_DELAY => [
+                ...$content,
+                'status' => 'inactive',
+                'result' => '',
+            ],
+            default => $content,
+        };
+    }
+
+    /**
      * @param string $storage
      *
      * @return array|null
@@ -241,7 +291,6 @@ trait StatusStorageMixin
     {
         $labels = array_map(fn(FileAttributes $dump) =>
             $this->makeDumpLabel($dump, $this->dumpLabels()), $dumps);
-
         $paths = array_map(fn(FileAttributes $dump) => $dump->path(), $dumps);
         return array_combine($paths, $labels);
     }
