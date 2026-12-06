@@ -37,7 +37,7 @@ class ExportProxy extends AbstractDriverProxy
     /**
      * @var string
      */
-    private $version = '0.38.3';
+    private $version = '0.39.0';
 
     /**
      * @return TableExport
