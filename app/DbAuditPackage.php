@@ -3,10 +3,6 @@
 namespace Lagdo\DbAdmin\App;
 
 use Jaxon\Plugin\AbstractPackage;
-use Jaxon\Plugin\CssCode;
-use Jaxon\Plugin\CssCodeGeneratorInterface;
-use Jaxon\Plugin\JsCode;
-use Jaxon\Plugin\JsCodeGeneratorInterface;
 use Lagdo\DbAdmin\App\Ajax\Audit\AppFunc;
 use Lagdo\DbAdmin\Support\Provider\Config\SecretConfigProvider;
 use Lagdo\DbAdmin\Support\Provider\Config\ServerConfigProvider;
@@ -18,7 +14,7 @@ use function Jaxon\rq;
 /**
  * Jaxon DbAdmin audit package
  */
-class DbAuditPackage extends AbstractPackage implements CssCodeGeneratorInterface, JsCodeGeneratorInterface
+class DbAuditPackage extends AbstractPackage
 {
     use PackageConfigTrait;
 
@@ -66,40 +62,11 @@ class DbAuditPackage extends AbstractPackage implements CssCodeGeneratorInterfac
     }
 
     /**
-     * @inheritDoc
+     * @return string
      */
-    public function getCssCode(): CssCode
+    public function editor(): string
     {
-        $assetsUrl = $this->getConfig()->getOption('ui.assets.url', '/dbadmin');
-        // PureCSS framework.
-        $html = '
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/purecss@3.0.0/build/pure-min.css" integrity="sha384-X38yfunGUhNzHpBaEBsWLO+A0HDYOQi8ufWDkZ0k9e0eXz/tH3II7uKZ9msv++Ls" crossorigin="anonymous">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/purecss@3.0.0/build/grids-responsive-min.css">';
-        $urls = [
-            // Spinner CSS code.
-            "$assetsUrl/app/spin.css",
-            "$assetsUrl/app/layout.css",
-            "$assetsUrl/app/styles.css",
-            // DbAdmin tables CSS code.
-            "$assetsUrl/app/table.css",
-        ];
-
-        return new CssCode(sHtml: "$html", aUrls: $urls);
-    }
-
-    /**
-     * @inheritDoc
-     */
-    public function getJsCode(): JsCode
-    {
-        $assetsUrl = $this->getConfig()->getOption('ui.assets.url', '/dbadmin');
-        $urls = [
-            // Spinner javascript code.
-            "$assetsUrl/app/spin.js",
-            "$assetsUrl/app/script.js",
-        ];
-
-        return new JsCode(aUrls: $urls);
+        return '';
     }
 
     /**

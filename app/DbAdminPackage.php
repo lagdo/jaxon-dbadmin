@@ -4,10 +4,6 @@ namespace Lagdo\DbAdmin\App;
 
 use Jaxon\Di\Container;
 use Jaxon\Plugin\AbstractPackage;
-use Jaxon\Plugin\CssCode;
-use Jaxon\Plugin\CssCodeGeneratorInterface;
-use Jaxon\Plugin\JsCode;
-use Jaxon\Plugin\JsCodeGeneratorInterface;
 use Jaxon\Script\Call\JxnCall;
 use Lagdo\DbAdmin\App\Ajax\Admin\AppFunc;
 use Lagdo\DbAdmin\App\Ajax\Admin\Db\Database\Export as DatabaseExport;
@@ -28,7 +24,7 @@ use function Jaxon\rq;
 /**
  * Jaxon DbAdmin package
  */
-class DbAdminPackage extends AbstractPackage implements CssCodeGeneratorInterface, JsCodeGeneratorInterface
+class DbAdminPackage extends AbstractPackage
 {
     use PackageConfigTrait;
 
@@ -92,48 +88,11 @@ class DbAdminPackage extends AbstractPackage implements CssCodeGeneratorInterfac
     }
 
     /**
-     * @inheritDoc
+     * @return string
      */
-    public function getCssCode(): CssCode
+    public function editor(): string
     {
-        $config = $this->getConfig();
-        $editor = $config->getOption('ui.query.editor', 'cm');
-        $assetsUrl = $config->getOption('ui.assets.url', '/dbadmin');
-        $html = $this->view()->render("dbadmin::editor::$editor/css");
-        // PureCSS framework.
-        $html .= '
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/purecss@3.0.0/build/pure-min.css" integrity="sha384-X38yfunGUhNzHpBaEBsWLO+A0HDYOQi8ufWDkZ0k9e0eXz/tH3II7uKZ9msv++Ls" crossorigin="anonymous">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/purecss@3.0.0/build/grids-responsive-min.css">';
-        $urls = [
-            // Spinner CSS code.
-            "$assetsUrl/app/spin.css",
-            "$assetsUrl/app/layout.css",
-            "$assetsUrl/app/styles.css",
-            // DbAdmin tables CSS code.
-            "$assetsUrl/app/table.css",
-        ];
-
-        return new CssCode(sHtml: $html, aUrls: $urls);
-    }
-
-    /**
-     * @inheritDoc
-     */
-    public function getJsCode(): JsCode
-    {
-        $config = $this->getConfig();
-        $editor = $config->getOption('ui.query.editor', 'cm');
-        $assetsUrl = $config->getOption('ui.assets.url', '/dbadmin');
-        $html = $this->view()->render("dbadmin::editor::$editor/js");
-        $urls = [
-            // Spinner javascript code.
-            "$assetsUrl/app/spin.js",
-            "$assetsUrl/app/script.js",
-            "$assetsUrl/editor/index.js",
-            "$assetsUrl/editor/$editor.js",
-        ];
-
-        return new JsCode(sHtml: "$html", aUrls: $urls);
+        return $this->getConfig()->getOption('ui.query.editor', 'cm');
     }
 
     /**
