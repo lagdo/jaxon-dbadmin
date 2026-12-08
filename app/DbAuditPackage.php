@@ -16,20 +16,18 @@ use function Jaxon\rq;
  */
 class DbAuditPackage extends AbstractPackage
 {
-    use PackageConfigTrait;
+    use PackageConfigMixin;
 
     /**
-     * Get the path to the config file
-     *
-     * @return string|array
+     * @inheritDoc
      */
-    public static function config(): string
+    protected static function configFilePath(): string
     {
         return dirname(__DIR__) . '/config/dbaudit.php';
     }
 
     /**
-     * Helper function for the config middleware
+     * Register the package.
      *
      * @param string $configDir
      * @param string $requestUri

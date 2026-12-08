@@ -26,18 +26,18 @@ use function Jaxon\rq;
  */
 class DbAdminPackage extends AbstractPackage
 {
-    use PackageConfigTrait;
+    use PackageConfigMixin;
 
     /**
      * @inheritDoc
      */
-    public static function config(): string
+    protected static function configFilePath(): string
     {
         return dirname(__DIR__) . '/config/dbadmin.php';
     }
 
     /**
-     * Helper function for the config middleware
+     * Register the package.
      *
      * @param string $configDir
      * @param string $requestUri
@@ -108,7 +108,7 @@ class DbAdminPackage extends AbstractPackage
             ['dump', ' status', ' failures'],
             (string)$call->showStatus('__dump__', '__status__', '__failures__')
         );
-        return " = (dump, status, failures, delay) => setTimeout(() => $code, delay)";
+        return "(dump, status, failures, delay) => setTimeout(() => $code, delay)";
     }
 
     /**
@@ -132,10 +132,10 @@ class DbAdminPackage extends AbstractPackage
         ];
         return '{
     (function(self) {
-      self.serverExportStatus' . $this->showStatus($rqServerExport) . ';
-      self.databaseExportStatus' . $this->showStatus($rqDatabaseExport) . ';
-      self.serverImportStatus' . $this->showStatus($rqServerImport) . ';
-      self.databaseImportStatus' . $this->showStatus($rqDatabaseImport) . ';
+      self.serverExportStatus = ' . $this->showStatus($rqServerExport) . ';
+      self.databaseExportStatus = ' . $this->showStatus($rqDatabaseExport) . ';
+      self.serverImportStatus = ' . $this->showStatus($rqServerImport) . ';
+      self.databaseImportStatus = ' . $this->showStatus($rqDatabaseImport) . ';
       self.noCursor = ' . json_encode($noCursor) . ';
     })(jaxon.dbadmin);
 

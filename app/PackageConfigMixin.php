@@ -21,12 +21,17 @@ use function is_a;
 use function is_array;
 use function is_string;
 
-trait PackageConfigTrait
+trait PackageConfigMixin
 {
     /**
      * @var bool
      */
     private static bool $registered = false;
+
+    /**
+     * @var array
+     */
+    private static array $services = [];
 
     /**
      * @param Closure|string|null $definition
@@ -77,18 +82,17 @@ trait PackageConfigTrait
 
     /**
      * @param array $secret
-     * @param Jaxon $jaxon
      *
      * @return array
      */
-    private static function registerSecret(array $secret, Jaxon $jaxon): array
+    private static function registerSecret(array $secret): array
     {
         if (!isset($secret['reader']) || !isset($secret['key'])) {
+            self::$services['alias'] = [];
             return [SecretConfigProvider::class => fn() => new SecretConfigProvider()];
         }
 
-        $jaxon->setAppOption('container.alias.' .
-            SecretConfigProvider::class, $secret['reader']);
+        self::$services['alias'] = [SecretConfigProvider::class => $secret['reader']];
         return [KeyBuilderInterface::class => self::serviceDefinition($secret['key'])];
     }
 
@@ -241,14 +245,13 @@ trait PackageConfigTrait
     {
         $app = require "$configDir/app.php";
         $app = self::appConfig($app, $configDir, $jaxon);
-        $services = [
+        self::$services['set'] = [
             ...self::registerAuth($app['auth'] ?? null),
             ...self::registerExport($app['storage']['export'] ?? null),
             ...self::registerImport($app['storage']['import'] ?? null),
-            ...self::registerSecret($app['secret'] ?? [], $jaxon),
+            ...self::registerSecret($app['secret'] ?? []),
             ...self::registerUiBuilder($app['ui']['template'] ?? [], $jaxon),
         ];
-        $jaxon->setAppOptions($services, 'container.set');
 
         // Set the storage options.
         self::registerStorage($app['storage'] ?? [], $jaxon);
@@ -265,5 +268,32 @@ trait PackageConfigTrait
     {
         return !$this->getOption('audit.enabled', false) ? false :
             in_array($userId, $this->getOption('audit.users', []));
+    }
+
+    /**
+     * @return string
+     */
+    abstract protected static function configFilePath(): string;
+
+    /**
+     * @return array
+     */
+    public static function config(): array
+    {
+        $config = include self::configFilePath();
+        return [
+            ...$config,
+            'container' => [
+                ...$config['container'],
+                'set' => [
+                    ...$config['container']['set'],
+                    ...self::$services['set'],
+                ],
+                'alias' => [
+                    ...$config['container']['alias'],
+                    ...self::$services['alias'],
+                ],
+            ],
+        ];
     }
 }
