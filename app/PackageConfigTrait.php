@@ -4,6 +4,7 @@ namespace Lagdo\DbAdmin\App;
 
 use Jaxon\App\Ajax\Jaxon;
 use Jaxon\Di\Container;
+use Lagdo\DbAdmin\App\Ui\Tab\Tab;
 use Lagdo\DbAdmin\Support\DiAlias\AuthInterface;
 use Lagdo\DbAdmin\Support\Provider\Config\SecretConfigProvider;
 use Lagdo\DbAdmin\Support\Provider\Secret\KeyBuilderInterface;
@@ -100,8 +101,12 @@ trait PackageConfigTrait
     private static function registerUiBuilder(array $template, Jaxon $jaxon): array
     {
         $jaxon->setAppOption('template', $template['name']);
-        return [BuilderInterface::class => static fn(Container $di) =>
-            Builder::init($di->make($template['builder']))];
+        return [BuilderInterface::class => static function(Container $di) use($template) {
+            $builder = Builder::init($di->make($template['builder']));
+            $tab = $di->g(Tab::class);
+            $builder->registerComponentHelper('tbn', $tab->helper(...));
+            return $builder;
+        }];
     }
 
     /**

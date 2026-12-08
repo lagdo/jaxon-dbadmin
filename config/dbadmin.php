@@ -11,7 +11,6 @@ use Lagdo\DbAdmin\Support\Driver\EngineDecorator;
 use Lagdo\DbAdmin\Support\Provider;
 use Lagdo\DbAdmin\Support\Service;
 use Lagdo\Facades\Logger;
-use Lagdo\UiBuilder\BuilderInterface;
 
 $base = require __DIR__ . '/base.php';
 $container = require __DIR__ . '/container.php';
@@ -144,15 +143,6 @@ return [
 
                 $proxy = $di->g(Service\Admin\AuditDatabase::class);
                 return new Service\Admin\Preference($proxy, $configProvider);
-            },
-        ],
-        'extend' => [
-            // Register the UI builder helper for the tab-aware UI components.
-            BuilderInterface::class => function(BuilderInterface $builder,
-                    Container $di): BuilderInterface {
-                $tab = $di->g(App\Ui\Tab\Tab::class);
-                $builder->registerComponentHelper('tbn', $tab->helper(...));
-                return $builder;
             },
         ],
     ],

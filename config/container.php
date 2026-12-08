@@ -12,7 +12,7 @@ use Lagdo\DbAdmin\Support\Driver\Proxy;
 use Lagdo\DbAdmin\Support\Provider;
 use Lagdo\DbAdmin\Support\Service;
 
-$secrets = include  __DIR__ . '/secrets.php';
+$secrets = include __DIR__ . '/secrets.php';
 
 // This setup needs to be applied after the config is loaded.
 jaxon()->callback()->boot(function() {

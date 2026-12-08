@@ -51,8 +51,8 @@ class Tab
      *
      * @return HtmlComponent
      */
-    public function helper(HtmlComponent $component,
-        string $tagName, string $method, array $arguments): HtmlComponent
+    public function helper(HtmlComponent $component, string $tagName,
+        string $method, array $arguments): HtmlComponent
     {
         if ($method === 'tbnBindApp') {
             return $this->appTab->bind($component, ...$arguments);
