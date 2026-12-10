@@ -41,10 +41,12 @@ class DbAdminPackage extends AbstractPackage
      *
      * @param string $configDir
      * @param string $requestUri
+     * @param string $assetsFile
      *
      * @return void
      */
-    public static function register(string $configDir, string $requestUri): void
+    public static function register(string $configDir,
+        string $requestUri, string $assetsFile = ''): void
     {
         if (self::$registered) {
             return;
@@ -53,7 +55,9 @@ class DbAdminPackage extends AbstractPackage
 
         $jaxon = jaxon();
         $jaxon->setOption('core.request.uri', $requestUri);
-        $jaxon->setAppOption('assets.file', 'admin');
+        if ($assetsFile !== '') {
+            $jaxon->setAppOption('assets.file', $assetsFile);
+        }
 
         // Register the services.
         $app = self::registerServices($configDir, $jaxon);
