@@ -20,6 +20,7 @@ use function in_array;
 use function is_a;
 use function is_array;
 use function is_string;
+use function Jaxon\storage;
 
 trait PackageConfigMixin
 {
@@ -186,6 +187,11 @@ trait PackageConfigMixin
 
         if (file_exists("$configDir/storage.php")) {
             $storage = require "$configDir/storage.php";
+            if (isset($storage['drivers'])) {
+                foreach ($storage['drivers'] as $driver => $factory) {
+                    storage()->registerDriver($driver, $factory);
+                }
+            }
             if (isset($storage['adapters'])) {
                 $app = self::mergeOption($app, 'storage', 'adapters', $storage['adapters']);
             }
@@ -204,6 +210,11 @@ trait PackageConfigMixin
             }
             if (isset($storage['import'])) {
                 $app = self::mergeOption($app, 'storage', 'import', $storage['import']);
+            }
+            if (isset($storage['drivers'])) {
+                foreach ($storage['drivers'] as $driver => $factory) {
+                    storage()->registerDriver($driver, $factory);
+                }
             }
         }
 
